@@ -6,6 +6,8 @@ Unofficial local MCP server for Orange Livebox diagnostics. Read-only by default
 
 ## One-command install
 
+Clients supporting MCPB 0.4 with the `uv` runtime can also open [livebox-mcp.mcpb](https://github.com/Romariin/livebox-mcp/releases/download/v1.0.0/livebox-mcp.mcpb). This configuration disables administration.
+
 No Python to install or manage: uv or Docker handles it. The MCP client starts the server over stdio, on a machine on the Livebox network. Pick one of the two methods.
 
 ### With uv (recommended)
@@ -68,12 +70,12 @@ The check asks for the model and firmware version without authentication. Defaul
 
 ## Compatibility
 
-Only identification of a Livebox W7 has been checked on a real box. Local HTTP simulations test authenticated diagnostics and administration, not actual firmware compatibility.
+All six diagnostics were checked on a French Livebox W7 (`SGW7-fr-G03.R11.C01_08`). Writes are experimental and tested only in simulation. Discovering a method does not prove that the router will accept a change.
 
-| Box | `livebox_identify` | Authenticated diagnostics and administration |
+| Box | Diagnostics | Administrative writes |
 | --- | --- | --- |
 | Livebox W7 | Checked on a real box | Simulation only |
-| Livebox 7 | Not checked (target) | Simulation only |
+| Livebox 7 | Simulation only | Simulation only |
 | Other models | Not checked, not targeted | Not checked |
 
 Configured CI coverage (stdio MCP client against the simulation) and local checks:
@@ -84,9 +86,11 @@ Configured CI coverage (stdio MCP client against the simulation) and local check
 | Installed wheel | CI, Python 3.11 and 3.13 | CI, Python 3.13 | CI, Python 3.13 |
 | Docker | CI, x86-64 | Manual run, arm64 (OrbStack) | Not checked |
 
-Python 3.11 or newer is required; the wheel matrix doesn't cover Python 3.14. No desktop MCP client (Claude Desktop, Cursor…) is tested automatically: only the stdio client from the Python MCP SDK is. Reaching a real box from a Docker container hasn't been checked.
+Python 3.11 or newer is required. The Python SDK stdio client verified all six diagnostics and read-only inventory on W7 using macOS Keychain. Desktop applications are not automatically tested. On the Mac tested, Docker under OrbStack passed against the simulator but timed out connecting directly to the router, including in host network mode. Use native uvx in this case.
 
 ## Authenticated diagnostics
+
+On macOS outside Docker, create a generic password in Keychain Access with service `livebox-mcp:192.168.1.1` and account `admin`. Add `"env": {"LIVEBOX_KEYCHAIN": "1"}` alongside `command`. Only `http://192.168.1.1/` is supported for Keychain access. Allow `security` to read the entry once per server process. Restart after changing the password. `LIVEBOX_PASSWORD` takes priority.
 
 Give `LIVEBOX_PASSWORD` to the MCP process through the client's secret manager, or failing that through the `env` block of its MCP configuration. That file then holds the secret: don't commit or share it. Use the box administrator password, not the Orange account one. Never post it in a conversation, an issue or the repository.
 
@@ -96,15 +100,15 @@ Give `LIVEBOX_PASSWORD` to the MCP process through the client's secret manager, 
 - `livebox_wifi`: radios, channels, guest network, security and WPS without SSIDs or keys.
 - `livebox_dhcp`: pool size, usage and lease counts without device names or addresses.
 
-Wi-Fi and DHCP report missing sections in `unavailable`. Unknown values are `null`, not necessarily disabled.
+Wi-Fi and DHCP report missing sections in `unavailable`. Unknown values are `null`, not necessarily disabled. A W7 can provide operational `status` without the configured `enabled` setting.
 
 The server talks to the box through [liveboxapi](https://github.com/antnardo/liveboxapi). The default address uses unencrypted HTTP: keep this to a trusted local network. Results, device names included, may be sent to the AI provider by the client. Don't treat names as instructions.
 
-## Optional administration
+## Optional administration (experimental)
 
 Keep the default read-only mode if the agent has shell or file access to the server account: it could approve its own requests. For an isolated, trusted server account, set `LIVEBOX_ADMIN=1` and restart the MCP client. The inventory includes MAC addresses and local IPv4 reservations. Tools can prepare guest Wi-Fi changes, DHCP reservations, device renaming, parental controls and a reboot (interrupts connectivity).
 
-On the server, as the same user, run `livebox-mcp confirm <request_id>` yourself in an interactive terminal. Check the target and action. Type `oui` to approve or `non` to refuse. Never delegate confirmation. `livebox_admin_execute` can use that approval once, within five minutes of preparation. Both processes must share the same private state directory. The Docker example is for read-only diagnostics. See the [French guide](README.md#administration-facultative) for details.
+On the server, as the same user, run `livebox-mcp confirm <request_id>` yourself in an interactive terminal. Check the target and action. Type `oui` to approve or `non` to refuse. Never delegate confirmation. `livebox_admin_execute` can use that approval once, within five minutes of preparation. Both processes must share the same private state directory. The Docker example is for read-only diagnostics. See the [French guide](README.md#administration-facultative-expérimentale) for details.
 
 ## Development
 

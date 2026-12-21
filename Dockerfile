@@ -5,7 +5,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
-COPY livebox_mcp.py livebox_admin.py README.md LICENSE ./
+COPY livebox_mcp.py livebox_admin.py livebox_credentials.py livebox_transport.py README.md LICENSE ./
 # Non éditable : le projet est installé depuis sa wheel, seul .venv passe dans l’image finale.
 RUN uv sync --locked --no-dev --no-editable
 

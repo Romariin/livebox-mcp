@@ -10,6 +10,9 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from requests import HTTPError, RequestException
 
+from livebox_credentials import password_for
+from livebox_transport import router
+
 server = FastMCP("Livebox")
 read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False)
 url = os.getenv("LIVEBOX_URL", "http://192.168.1.1/")
@@ -32,11 +35,11 @@ def reason(error: Exception) -> str:
 
 @contextmanager
 def connection():
-    password = os.getenv("LIVEBOX_PASSWORD")
+    password = password_for(url)
     if not password:
-        raise ValueError("Définissez LIVEBOX_PASSWORD dans l’environnement du serveur MCP.")
+        raise ValueError("Définissez LIVEBOX_PASSWORD ou vérifiez l’accès au Trousseau macOS (LIVEBOX_KEYCHAIN=1).")
     try:
-        with Livebox(url=url, password=password, readonly=True, timeout=(3, 8)) as box:
+        with router(url, password, readonly=True) as box:
             yield box
     except AuthenticationError:
         raise ValueError(AUTH_REFUSED) from None
@@ -103,7 +106,7 @@ def _networks(box):
                           if key in name), None),
             "guest": "guest" in name,
             "enabled": flag(vap.get("Enable")),
-            "status": text(vap.get("VAPStatus")),
+            "status": text(vap.get("VAPStatus") or vap.get("Status")),
             "security_mode": mode,
             "wpa3": "WPA3" in mode.upper() if mode else None,
             "wps_enabled": flag((vap.get("WPS") or {}).get("Enable")),
@@ -192,7 +195,7 @@ def livebox_wifi() -> dict[str, Any]:
             "radio": name,
             "band": text(radio.get("OperatingFrequencyBand")),
             "enabled": flag(radio.get("Enable")),
-            "status": text(radio.get("Status")),
+            "status": text(radio.get("RadioStatus") or radio.get("Status")),
             "channel": number(radio.get("Channel")),
             "auto_channel": flag(radio.get("AutoChannelEnable")),
             "bandwidth": text(radio.get("CurrentOperatingChannelBandwidth") or radio.get("OperatingChannelBandwidth")),

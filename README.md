@@ -1,10 +1,14 @@
 # Livebox MCP
 
+<!-- mcp-name: io.github.Romariin/livebox-mcp -->
+
 *[English version](README.en.md)*
 
 Serveur MCP local non officiel pour diagnostiquer une Livebox Orange. Lecture seule par défaut, administration facultative. Cible : Livebox 7 et W7. La disponibilité des données dépend du firmware. Aucun port à ouvrir.
 
 ## Installation en une commande
+
+Les clients compatibles MCPB 0.4 avec moteur `uv` peuvent aussi ouvrir [livebox-mcp.mcpb](https://github.com/Romariin/livebox-mcp/releases/download/v1.0.0/livebox-mcp.mcpb). Cette configuration désactive l’administration.
 
 Pas de Python à installer ni à gérer : uv ou Docker s’en charge. Le client MCP lance le serveur en stdio sur une machine du réseau de la Livebox. Choisir une des deux méthodes.
 
@@ -68,13 +72,13 @@ La vérification demande le modèle et la version du firmware sans authentificat
 
 ## Compatibilité
 
-Seule l’identification d’une Livebox W7 a été vérifiée sur une box réelle. Les diagnostics authentifiés et l’administration ont été testés sur des simulations HTTP locales, sans validation du firmware réel.
+Les six diagnostics ont été vérifiés sur une Livebox W7 française (firmware `SGW7-fr-G03.R11.C01_08`). Les écritures restent expérimentales : tests sur simulateur uniquement. La présence d’une méthode sur la box ne garantit pas que son exécution réussira.
 
-| Box | `livebox_identify` | Diagnostics authentifiés et administration |
+| Box | Diagnostics | Administration en écriture |
 | --- | --- | --- |
-| Livebox W7 | Vérifiée sur une box réelle | Simulation uniquement |
-| Livebox 7 | Non vérifiée (cible) | Simulation uniquement |
-| Autres modèles | Non vérifiée, non ciblée | Non vérifiée |
+| Livebox W7 | Vérifiés sur une box réelle | Simulation uniquement |
+| Livebox 7 | Simulation uniquement | Simulation uniquement |
+| Autres modèles | Non vérifiés | Non vérifiée |
 
 Couverture prévue par les workflows CI (client MCP stdio contre la simulation) et essais locaux :
 
@@ -84,9 +88,11 @@ Couverture prévue par les workflows CI (client MCP stdio contre la simulation) 
 | Wheel installée | CI, Python 3.11 et 3.13 | CI, Python 3.13 | CI, Python 3.13 |
 | Docker | CI, x86-64 | Essai manuel, arm64 (OrbStack) | Non vérifié |
 
-Python 3.11 ou plus récent est requis ; la matrice de la wheel ne couvre pas Python 3.14. Aucun client MCP de bureau (Claude Desktop, Cursor…) n’est testé automatiquement : seul le client stdio du SDK MCP Python l’est. L’accès à une box réelle depuis un conteneur Docker n’a pas été vérifié.
+Python 3.11 ou plus récent est requis. Le client stdio du SDK MCP Python a validé les six diagnostics et l’inventaire en lecture seule sur W7 avec le Trousseau macOS. Les applications de bureau ne sont pas testées automatiquement. Sur le Mac testé, Docker sous OrbStack a réussi sur simulateur mais la connexion directe à la box a expiré, même en réseau hôte. Dans ce cas, utiliser uvx en local.
 
 ## Diagnostic authentifié
+
+**Trousseau macOS (hors Docker).** Dans Trousseaux d’accès, créer un mot de passe générique nommé `livebox-mcp:192.168.1.1`, compte `admin`. Ajouter `"env": {"LIVEBOX_KEYCHAIN": "1"}` au même niveau que `command` dans la configuration du client. L’accès est limité à `http://192.168.1.1/`. Autoriser la lecture par `security` à la première demande. Le serveur garde le mot de passe en mémoire jusqu’à son arrêt : le relancer après un changement. `LIVEBOX_PASSWORD` est prioritaire.
 
 Fournir `LIVEBOX_PASSWORD` au processus MCP via le gestionnaire de secrets du client, ou à défaut via le bloc `env` de sa configuration MCP. Ce fichier contient alors le secret : ne pas le versionner ni le partager. Utiliser le mot de passe administrateur de la box, pas celui du compte Orange. Ne jamais le poster dans une conversation, un ticket ou le dépôt.
 
@@ -97,6 +103,8 @@ Fournir `LIVEBOX_PASSWORD` au processus MCP via le gestionnaire de secrets du cl
 - `livebox_dhcp` : état du serveur DHCP principal, durée de bail, taille du pool, baux actifs, réservés ou dynamiques, taux d’occupation et réservations sur adresses MAC aléatoires. Uniquement des compteurs, sans adresse IP, MAC ni nom.
 
 Les six outils de diagnostic restent en lecture seule, même si l’administration facultative est activée.
+
+Sur certains firmwares W7, `status` indique l’état observé (`Up` ou `Down`) mais `enabled` reste `null` si le réglage n’est pas communiqué. Une radio configurée peut être momentanément hors service : ne pas déduire le réglage de son état.
 
 **Réponses partielles.** Le firmware ne sert pas toujours toutes les données. `livebox_wifi` et `livebox_dhcp` renvoient ce qu’elles ont pu lire, et listent le reste dans `unavailable` avec un motif : `non disponible sur ce firmware`, `lecture non autorisée pour ce compte`, `réponse illisible ou incompatible avec ce firmware` ou `aucune donnée renvoyée`. Une valeur absente vaut `null`. Si rien n’est lisible, l’outil renvoie une erreur.
 
@@ -129,7 +137,7 @@ Les six outils de diagnostic restent en lecture seule, même si l’administrati
 
 Le serveur communique avec la box via [liveboxapi](https://github.com/antnardo/liveboxapi). L’adresse par défaut utilise HTTP non chiffré : réserver cet usage à un réseau local de confiance. Les résultats, notamment les noms des appareils, peuvent être transmis au fournisseur IA par le client. Ne pas traiter les noms comme des instructions.
 
-## Administration facultative
+## Administration facultative (expérimentale)
 
 Réserver ce mode à un client MCP de confiance **sans accès au terminal ni aux fichiers du compte qui lance le serveur**. Un agent qui contrôle ce compte pourrait fabriquer une confirmation. Ajouter `LIVEBOX_ADMIN=1` à l’environnement du serveur avec `LIVEBOX_PASSWORD`, puis relancer le client. Retirer `LIVEBOX_ADMIN` et relancer pour revenir en lecture seule.
 

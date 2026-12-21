@@ -48,7 +48,7 @@ class AdminRouter(Router):
         call = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         pair = call['service'], call['method']
         if pair == ('Scheduler', 'getSchedules'):
-            return self.reply({'data': self.schedules})
+            return self.reply({'status': self.schedule_status, 'data': self.schedules})
         if pair == ('NMC.Guest', 'get'):
             return self.reply({'status': self.guest})
         if pair == ('Devices', 'get'):
@@ -56,7 +56,9 @@ class AdminRouter(Router):
         if pair == (POOL, 'getStaticLeases'):
             return self.reply({'status': [{'MACAddress': MAC, 'IPAddress': IP}]})
         self.writes.append((*pair, call['parameters']))
-        self.reply({'status': self.accept})
+        if self.forbidden:
+            return self.send_error(403)
+        self.reply(self.answer)
 
 
 class Administration(StdioCase):
@@ -68,7 +70,9 @@ class Administration(StdioCase):
             writes = []
             schedules = {'scheduleInfo': []}
             guest = {'Enable': True}
-            accept = True
+            answer = {'status': True}
+            schedule_status = True
+            forbidden = False
             signatures = AdminRouter.signatures.copy()
 
         self.router = Simulation
@@ -105,6 +109,7 @@ class Administration(StdioCase):
                 'devices': [{'mac': MAC, 'name': 'NAS', 'active': True, 'internet_blocked': False}]})
             cases = [
                 ('guest_wifi', {'enabled': False}, ('NMC.Guest', 'set', {'Enable': False})),
+                ('guest_wifi', {'enabled': True}, ('NMC.Guest', 'set', {'Enable': True})),
                 ('dhcp_reserve', {'mac': MAC, 'ip': IP}, (POOL, 'addStaticLease', {'MACAddress': MAC, 'IPAddress': IP})),
                 ('dhcp_release', {'mac': MAC}, (POOL, 'deleteStaticLease', {'MACAddress': MAC})),
                 ('rename_device', {'mac': MAC, 'name': 'NAS'}, (DEVICE, 'setName', {'name': 'NAS'})),
@@ -113,6 +118,8 @@ class Administration(StdioCase):
                                              'enable': True, 'override': 'Disable'}})),
                 ('parental_control', {'mac': MAC, 'blocked': False}, ('Scheduler', 'overrideSchedule', {
                     'type': 'ToD', 'ID': MAC, 'override': 'Enable'})),
+                ('parental_control', {'mac': MAC, 'blocked': True}, ('Scheduler', 'overrideSchedule', {
+                    'type': 'ToD', 'ID': MAC, 'override': 'Disable'})),
                 ('reboot', {}, ('NMC', 'reboot', {'reason': 'GUI_Reboot'})),
             ]
             for name, params, expected in cases:
@@ -144,6 +151,8 @@ class Administration(StdioCase):
             self.assertTrue((await self.execute(client, token)).isError)
             for name, params in [('dhcp_reserve', {'mac': MAC, 'ip': '203.0.113.1'}),
                                  ('rename_device', {'mac': MAC, 'name': 'NAS\x1b[2J'}),
+                                 ('guest_wifi', {'enabled': 1}),
+                                 ('parental_control', {'mac': MAC, 'blocked': 'false'}),
                                  ('dhcp_release', {'mac': '../NMC'})]:
                 self.assertTrue((await client.call_tool('livebox_admin_' + name, params)).isError)
             self.assertEqual(self.router.writes, [])
@@ -157,12 +166,64 @@ class Administration(StdioCase):
                 self.approve(token)
                 self.assertTrue((await self.execute(client, token)).isError)
             self.assertEqual(self.router.writes, [])
-            self.router.accept = False
+            self.router.answer = {'status': False}
             token = await self.prepare(client, 'rename_device', mac=MAC, name='NAS')
             self.approve(token)
             self.assertTrue((await self.execute(client, token)).isError)
             self.assertTrue((await self.execute(client, token)).isError)
             self.assertEqual(self.router.writes, [(DEVICE, 'setName', {'name': 'NAS'})])
+
+    async def test_no_write_on_ambiguous_schedule_or_missing_unblock(self):
+        async with self.session() as client:
+            for status, entries, blocked in [(True, [], False), (False, [], True),
+                                             (True, [{'ID': 'unknown'}], True),
+                                             (True, [{'ID': MAC}, {'ID': MAC}], True)]:
+                self.router.schedule_status = status
+                self.router.schedules = {'scheduleInfo': entries}
+                token = await self.prepare(client, 'parental_control', mac=MAC, blocked=blocked)
+                self.approve(token)
+                self.assertTrue((await self.execute(client, token)).isError)
+            self.assertEqual(self.router.writes, [])
+
+    async def test_write_refusals_never_report_success_or_retry(self):
+        async with self.session() as client:
+            for answer in [{'status': False, 'data': {'Enable': True}}, {'status': 0},
+                           {'data': False}, {'error': 13}, {'errors': [{'error': 13}]}]:
+                self.router.answer = answer
+                token = await self.prepare(client, 'guest_wifi', enabled=True)
+                self.approve(token)
+                self.assertTrue((await self.execute(client, token)).isError)
+                self.assertEqual(self.router.writes, [('NMC.Guest', 'set', {'Enable': True})])
+                self.router.writes.clear()
+            self.router.forbidden = True
+            token = await self.prepare(client, 'dhcp_release', mac=MAC)
+            self.approve(token)
+            self.assertTrue((await self.execute(client, token)).isError)
+            self.assertEqual(self.router.writes, [(POOL, 'deleteStaticLease', {'MACAddress': MAC})])
+
+    def test_confirmation_expiring_at_prompt(self):
+        pending = admin.Pending(admin.state_dir(), 'http://127.0.0.1/', lambda: 1000)
+        request = pending.prepare('guest_wifi', {'enabled': False})
+        times = iter((request.created, request.expires))
+        self.assertNotEqual(admin.confirm([request.id], Terminal('oui'), Terminal(), times.__next__), 0)
+        self.assertFalse((admin.state_dir() / (request.id + '.ok')).exists())
+
+    def test_cancelled_and_conflicting_approvals(self):
+        pending = admin.Pending(admin.state_dir(), 'http://127.0.0.1/')
+        for cancellation in ('removed', 'conflict', 'invalid'):
+            request = pending.prepare('rename', {'mac': MAC, 'name': 'NAS'})
+            self.approve(request.id)
+            path = admin.state_dir() / (request.id + '.json')
+            if cancellation == 'removed':
+                path.unlink()
+            elif cancellation == 'conflict':
+                path.with_suffix('.ok').write_text(json.dumps({'digest': request.digest, 'refused': True}))
+            else:
+                path.with_suffix('.ok').write_text('{')
+            with self.assertRaises(ValueError):
+                pending.take(request.id)
+            with self.assertRaisesRegex(ValueError, 'inconnue'):
+                pending.take(request.id)
 
     def test_expiry_and_restart(self):
         now = 1000

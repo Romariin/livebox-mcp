@@ -1,0 +1,30 @@
+{
+  "manifest_version": "0.4",
+  "name": "livebox-mcp",
+  "display_name": "Livebox MCP",
+  "version": "1.0.0",
+  "description": "Read-only local diagnostics for Orange Livebox routers.",
+  "author": {"name": "Romariin"},
+  "repository": {"type": "git", "url": "https://github.com/Romariin/livebox-mcp.git"},
+  "license": "MIT",
+  "server": {
+    "type": "uv",
+    "entry_point": "livebox_mcp.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--locked", "--directory", "${__dirname}", "livebox_mcp.py"],
+      "env": {"LIVEBOX_ADMIN": "0", "LIVEBOX_PASSWORD": "${user_config.password}"}
+    }
+  },
+  "user_config": {
+    "password": {
+      "type": "string",
+      "title": "Livebox admin password",
+      "description": "Optional for identification. Only use on a trusted local network.",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    }
+  },
+  "compatibility": {"platforms": ["darwin", "linux", "win32"], "runtimes": {"python": ">=3.11"}}
+}

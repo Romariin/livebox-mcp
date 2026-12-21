@@ -3,5 +3,7 @@
 !uv.lock
 !livebox_mcp.py
 !livebox_admin.py
+!livebox_credentials.py
+!livebox_transport.py
 !README.md
 !LICENSE

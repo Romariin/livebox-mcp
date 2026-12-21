@@ -71,6 +71,23 @@ class Integration(StdioCase):
                 result = await client.call_tool(name)
                 self.assertEqual(result.structuredContent, expected, result.content)
 
+    async def test_login_does_not_follow_redirects(self):
+        class Redirect(Router):
+            redirects = 0
+
+            def do_POST(self):
+                if self.path == '/elsewhere':
+                    Redirect.redirects += 1
+                    return super().do_POST()
+                self.send_response(307)
+                self.send_header('Location', '/elsewhere')
+                self.end_headers()
+
+        async with self.connect('test', Redirect) as client:
+            response = await client.call_tool('livebox_status')
+            self.assertTrue(response.isError)
+            self.assertEqual(Redirect.redirects, 0)
+
     async def test_without_password(self):
         async with self.connect('') as client:
             identity = await client.call_tool('livebox_identify')
