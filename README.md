@@ -39,7 +39,7 @@ Fournir `LIVEBOX_PASSWORD` au processus MCP via le gestionnaire de secrets du cl
 - `livebox_wifi` : état global, WPS, réseau invité, radios (bande, canal, largeur, normes) et réseaux (bande, sécurité, WPA3, WPS, diffusion), sans SSID, clé ni adresse MAC.
 - `livebox_dhcp` : état du serveur DHCP principal, durée de bail, taille du pool, baux actifs, réservés ou dynamiques, taux d’occupation et réservations sur adresses MAC aléatoires. Uniquement des compteurs, sans adresse IP, MAC ni nom.
 
-Tous les outils sont en lecture seule : la session s’ouvre en mode `readonly`, aucune méthode d’écriture n’est appelée.
+Les six outils de diagnostic restent en lecture seule, même si l’administration facultative est activée.
 
 **Réponses partielles.** Le firmware ne sert pas toujours toutes les données. `livebox_wifi` et `livebox_dhcp` renvoient ce qu’elles ont pu lire, et listent le reste dans `unavailable` avec un motif : `non disponible sur ce firmware`, `lecture non autorisée pour ce compte`, `réponse illisible ou incompatible avec ce firmware` ou `aucune donnée renvoyée`. Une valeur absente vaut `null`. Si rien n’est lisible, l’outil renvoie une erreur.
 

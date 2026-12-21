@@ -50,7 +50,7 @@ class AdminRouter(Router):
         if pair == ('Scheduler', 'getSchedules'):
             return self.reply({'data': self.schedules})
         if pair == ('NMC.Guest', 'get'):
-            return self.reply({'status': {'Enable': True}})
+            return self.reply({'status': self.guest})
         if pair == ('Devices', 'get'):
             return self.reply({'status': [{'Active': True, 'PhysAddress': MAC, 'Name': 'NAS'}]})
         if pair == (POOL, 'getStaticLeases'):
@@ -67,6 +67,7 @@ class Administration(StdioCase):
         class Simulation(AdminRouter):
             writes = []
             schedules = {'scheduleInfo': []}
+            guest = {'Enable': True}
             accept = True
             signatures = AdminRouter.signatures.copy()
 
@@ -87,6 +88,14 @@ class Administration(StdioCase):
         output = Terminal()
         self.assertEqual(admin.confirm([token], Terminal('oui\n'), output), 0, output.getvalue())
         self.assertIn('127.0.0.1', output.getvalue())
+
+    async def test_inventory_preserves_unknown_and_disabled_guest(self):
+        async with self.session() as client:
+            for payload, expected in [({}, None), ({'Enable': 'false'}, False)]:
+                self.router.guest = payload
+                result = await client.call_tool('livebox_admin_inventory')
+                self.assertIs(result.structuredContent['guest_wifi'], expected)
+            self.assertEqual(self.router.writes, [])
 
     async def test_actions_and_inventory(self):
         async with self.session() as client:

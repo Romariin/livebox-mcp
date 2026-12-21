@@ -359,7 +359,7 @@ def _connection(url: str, *, readonly: bool):
         raise ValueError("Requête refusée par la box ou réponse incompatible avec ce firmware.") from None
 
 
-def register(server: FastMCP, url: str) -> None:
+def register(server: FastMCP, url: str, guest_enabled: Callable[[Livebox], bool | None]) -> None:
     """Add the admin tools. Called only when ``LIVEBOX_ADMIN=1``."""
     pending = Pending(state_dir(), url)
 
@@ -381,7 +381,7 @@ def register(server: FastMCP, url: str) -> None:
         with _connection(url, readonly=True) as box:
             blocked = set(box.schedule.blocked_devices())
             return {
-                "guest_wifi": box.wifi.guest_enabled(),
+                "guest_wifi": guest_enabled(box),
                 "devices": [{"name": d.name, "mac": d.mac, "active": d.active, "internet_blocked": d.mac in blocked}
                             for d in box.network.devices(active_only=False)],
                 "reservations": [{"mac": lease.mac, "ip": lease.ip} for lease in box.dhcp.static_leases()],
