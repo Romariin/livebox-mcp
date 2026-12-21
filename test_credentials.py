@@ -1,5 +1,7 @@
 import os
 import subprocess
+import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +17,21 @@ class CredentialTests(unittest.TestCase):
         self.run = self.enterContext(patch('livebox_credentials.subprocess.run'))
         self.enterContext(patch.dict(os.environ, {'LIVEBOX_KEYCHAIN': '1'}, clear=True))
         self.enterContext(patch('livebox_credentials.sys.platform', 'darwin'))
+
+    def test_mounted_secret_rotation_and_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'secret'
+            os.environ.update(LIVEBOX_PASSWORD_FILE=str(path), LIVEBOX_PASSWORD='stale')
+            with self.assertRaisesRegex(ValueError, 'LIVEBOX_PASSWORD_FILE'):
+                password_for(URL)
+            for raw, expected in [(b'  foo \r\n', '  foo '), (b'bar', 'bar')]:
+                path.write_bytes(raw)
+                self.assertEqual(password_for(URL), expected)
+            for invalid in (b'', b'\n', b'one\ntwo', b'\xff', b'abc\x00'):
+                path.write_bytes(invalid)
+                with self.assertRaisesRegex(ValueError, 'LIVEBOX_PASSWORD_FILE'):
+                    password_for(URL)
+            self.run.assert_not_called()
 
     def test_environment_takes_priority(self):
         os.environ['LIVEBOX_PASSWORD'] = ' test\t '

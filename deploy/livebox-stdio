@@ -1,0 +1,7 @@
+#!/bin/sh
+# Forced SSH command: no interactive shell, agent arguments or inherited configuration.
+set -eu
+[ "${SSH_ORIGINAL_COMMAND:-}" = mcp ] || exit 64
+exec /usr/bin/env -i PATH=/usr/bin:/bin LIVEBOX_ADMIN=0 \
+    LIVEBOX_PASSWORD_FILE=/etc/mcp/livebox/password \
+    /opt/mcp/livebox/.venv/bin/livebox-mcp

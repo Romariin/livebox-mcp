@@ -37,6 +37,23 @@ uv run --no-project --python 3.12 --with git+https://github.com/Romariin/livebox
 
 uvx n’utilise pas `uv.lock` : `liveboxapi` est figé, mais `mcp` est résolu dans la plage `>=1.20,<2`. Pour figer le code, remplacer l’URL par `git+https://github.com/Romariin/livebox-mcp@<commit>`. Pour récupérer la dernière version de `main`, lancer une fois `uvx --refresh --from git+https://github.com/Romariin/livebox-mcp livebox-mcp`, puis l’interrompre.
 
+### Hub Debian ou LXC Proxmox via SSH
+
+Pas besoin de Docker sur le hub. Dans un LXC Debian avec Python ≥ 3.11 (`python3`), `uv` et OpenSSH, depuis une copie de confiance du dépôt, exécuter en root `deploy/install-hub.sh /chemin/livebox.pub` avec une **clé publique Ed25519 dédiée**. Le script crée `mcp-livebox` et installe le serveur dans `/opt/mcp/livebox`. Il ne modifie ni SSH ni le réseau. Seule la commande `mcp` est acceptée avec cette clé. Vérifier que le serveur SSH autorise les comptes `mcp-*` et lit `~/.ssh/authorized_keys`.
+
+Créer `/etc/mcp/livebox/password` via le gestionnaire de secrets du serveur (une ligne, propriétaire `root:mcp-livebox`, mode `0640`). Côté client, vérifier l’empreinte de l’hôte puis utiliser `ssh` avec les arguments `-T -o BatchMode=yes -o IdentitiesOnly=yes -i /chemin/livebox mcp-livebox@HOTE mcp`. Le serveur s’arrête avec la session. Aucun port MCP à ouvrir.
+
+### Avec Docker Compose
+
+Depuis le dépôt, définir `LIVEBOX_PASSWORD_FILE` sur le chemin absolu d’un fichier hors du dépôt, lisible par l’UID 10001 du conteneur. Le fichier est monté en lecture seule et son contenu n’est pas placé dans l’environnement. Ce mode reste en lecture seule.
+
+```sh
+docker compose build livebox
+docker compose run --rm -T livebox
+```
+
+Pour un client MCP, utiliser `docker` avec `compose -f /chemin/compose.yaml run --rm -T livebox` et transmettre `LIVEBOX_PASSWORD_FILE`. Ne pas utiliser `up -d` : le client dialogue via l’entrée et la sortie standard. Pour éviter la compilation, charger l’archive `docker-linux-ARCH.tar.gz` de la [release](https://github.com/Romariin/livebox-mcp/releases/tag/v1.0.1) avec `docker load -i docker-linux-ARCH.tar.gz` (`ARCH` : `amd64` ou `arm64`) à la place de `build`.
+
 ### Avec Docker
 
 Prérequis : Docker. Construire l’image localement depuis `main` (Docker télécharge les images de base, aucun paquet Livebox MCP à publier) :
