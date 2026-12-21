@@ -179,9 +179,12 @@ Avec `LIVEBOX_ADMIN=1`, choisir `LIVEBOX_CONFIRMATION` au démarrage du serveur 
 
 Utiliser `interactive` uniquement si le client présente réellement le formulaire à un humain. Préférer `terminal` pour une décision indépendante du client. Tous les modes conservent la préparation, le délai de cinq minutes, l’usage unique et les vérifications du firmware. La préparation indique le mode effectif dans `confirmation` et la suite dans `next_step`.
 
-`livebox_admin_inventory` expose aussi les adresses MAC, les réservations (IPv4 locales), les blocages et l’état du réseau invité au client IA. Les outils suivants ne font que préparer une demande :
+`livebox_admin_inventory` expose aussi au client IA les adresses MAC et IPv4 locales, l’interface et le type des appareils (`null` si inconnus), la plage DHCP (`dhcp_pool`, avec `start` et `end`), les réservations, les blocages et l’état du réseau invité. `livebox_admin_forwardings` liste les redirections de ports IPv4 avec leurs ports et leurs cibles. Un champ inconnu vaut `null`. Ces deux outils sont en lecture seule. Les outils suivants ne font que préparer une demande :
 
 - `livebox_admin_guest_wifi` : activer ou désactiver le réseau invité sans changer sa clé.
+- `livebox_admin_wps` : activer ou désactiver le WPS.
+- `livebox_admin_forward_add` : ouvrir un port depuis Internet vers une IPv4 privée, en `tcp`, `udp` ou `both`. Ports de 1 à 65535, ou plages de même taille (`8000-8010`). Refus si le nom ou le port externe est déjà utilisé, même par une règle désactivée.
+- `livebox_admin_forward_delete` : supprimer une redirection d’origine `webui` ou `upnp`. Reprendre `id`, `origin` et `ip` de `livebox_admin_forwardings`. Refus si la règle a changé entre-temps.
 - `livebox_admin_dhcp_reserve` et `livebox_admin_dhcp_release` : réserver une IPv4 privée pour une MAC ou supprimer cette réservation. Vérifier le sous-réseau et la disponibilité de l’adresse.
 - `livebox_admin_rename_device` : changer le nom affiché d’un appareil.
 - `livebox_admin_parental_control` : forcer le blocage ou l’autorisation d’Internet pour une MAC, sans éditeur d’horaires. L’autorisation peut primer sur un planning existant.
@@ -192,6 +195,8 @@ Utiliser `interactive` uniquement si le client présente réellement le formulai
 Le client peut alors appeler `livebox_admin_execute` avec ce seul identifiant. Chaque demande expire **cinq minutes après sa préparation** et disparaît au redémarrage du serveur. L’autorisation vaut pour une seule tentative, même en cas d’erreur. Les fichiers locaux de demande et de décision sont sous `$XDG_STATE_HOME/livebox-mcp/admin` (par défaut `~/.local/state/livebox-mcp/admin`) ; utiliser le même répertoire privé dans les deux environnements, sur un système acceptant les liens physiques. Des fichiers périmés peuvent rester jusqu’à la prochaine préparation.
 
 Les opérations suivent `liveboxapi` et les [signatures publiées pour la W7](https://github.com/p-dor/LiveboxMonitor/tree/main/docs/API%20Documentation/Livebox%207%20W7). Avant l’écriture, le serveur vérifie sur la box la méthode, son type de retour et les paramètres envoyés. Si cette vérification est impossible, il refuse l’action. Aucun appel libre à l’API. En cas de coupure, vérifier l’état dans l’interface de la box avant de recommencer.
+
+Une redirection se modifie en deux temps : la règle, puis son application au pare-feu. Si la seconde étape échoue, l’outil renvoie une erreur commençant par `Résultat partiel` et ne recommence rien. La règle est alors modifiée dans la configuration, sans garantie sur le filtrage réel : vérifier les redirections dans l’interface de la box.
 
 ## Développement
 
