@@ -5,6 +5,7 @@ renvoyées en HTTP 200 dans le corps JSON). Elles ne certifient pas un firmware 
 """
 from contextlib import asynccontextmanager
 import json
+import secrets
 import socket
 import sys
 import threading
@@ -14,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-PASSWORD = 'never-echo-this'
+PASSWORD = secrets.token_hex(16)
 SECRETS = (PASSWORD, 'SECRET-SSID', 'SECRET-KEY', 'SECRET-BODY', 'A4:3E:51', 'DA:11:22', '192.168.1.')
 NOT_FOUND = {'errors': [{'error': 196618, 'description': 'Object or parameter not found', 'info': 'SECRET-BODY'}]}
 DENIED = {'errors': [{'error': 13, 'description': 'Permission denied', 'info': 'SECRET-BODY'}]}
@@ -171,6 +172,27 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((content['enabled'], content['wps_enabled'], content['guest_enabled']), (None, None, None))
         self.assertEqual(content['radios'], [])
         self.assertEqual([n['interface'] for n in content['networks']], ['vap2g0priv', 'vap6g0priv', 'vap5g0guest'])
+
+    async def test_wifi_unknown_flags(self):
+        replies = dict(W7_WIFI)
+        replies[('NeMo.Intf.lan', 'getMIBs', 'wlanvap')] = {'status': {'wlanvap': {'vap2g0priv': {}}}}
+        for payload, expected in [({'Enable': 'false'}, False), ({}, None)]:
+            replies[('NMC.Guest', 'get', None)] = {'status': payload}
+            result = await self.call('livebox_wifi', replies=replies)
+            content = result.structuredContent
+            self.assertIs(content['guest_enabled'], expected)
+            self.assertEqual('guest' in content['unavailable'], expected is None)
+            for key in ('enabled', 'wps_enabled', 'wpa3', 'ssid_broadcast'):
+                self.assertIsNone(content['networks'][0][key])
+
+    async def test_invalid_pool_preserves_leases(self):
+        replies = dict(DHCP)
+        replies[('DHCPv4.Server.Pool.default', 'get', None)] = {'status': [1]}
+        result = await self.call('livebox_dhcp', replies=replies)
+        content = result.structuredContent
+        self.assertIn('pool', content['unavailable'])
+        self.assertEqual(content['leases']['active'], 2)
+        self.assertEqual(content['reservations']['total'], 2)
 
     async def test_wifi_nothing_readable(self):
         result = await self.call('livebox_wifi', replies={})

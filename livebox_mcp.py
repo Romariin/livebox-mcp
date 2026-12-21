@@ -69,7 +69,43 @@ def partial(unavailable: dict[str, str], section: str, read, empty_is_missing: b
 def flag(value: Any) -> bool | None:
     if value is None or isinstance(value, bool):
         return value
-    return str(value).strip().lower() in {"true", "enabled", "on", "up", "1"}
+    token = str(value).strip().lower()
+    if token in {"true", "enabled", "on", "up", "1"}:
+        return True
+    if token in {"false", "disabled", "off", "down", "0"}:
+        return False
+    return None
+
+
+def _mapping(value):
+    if not isinstance(value, dict):
+        raise TypeError("Objet attendu")
+    return value
+
+
+def _pool(box):
+    pool = _mapping(box.dhcp.pool_config())
+    return _mapping(pool.get("default", pool))
+
+
+def _networks(box):
+    # liveboxapi 0.1.1 converts absent flags to False in interfaces().
+    networks = []
+    for name, vap in box.wifi._read_vaps().items():
+        mode = text((vap.get("Security") or {}).get("ModeEnabled"))
+        networks.append({
+            "interface": name,
+            "band": next((band for key, band in (("2g", "2.4GHz"), ("5g", "5GHz"), ("6g", "6GHz"))
+                          if key in name), None),
+            "guest": "guest" in name,
+            "enabled": flag(vap.get("Enable")),
+            "status": text(vap.get("VAPStatus")),
+            "security_mode": mode,
+            "wpa3": "WPA3" in mode.upper() if mode else None,
+            "wps_enabled": flag((vap.get("WPS") or {}).get("Enable")),
+            "ssid_broadcast": flag(vap.get("SSIDAdvertisementEnabled")),
+        })
+    return networks
 
 
 def number(value: Any) -> int | None:
@@ -137,10 +173,10 @@ def livebox_wifi() -> dict[str, Any]:
     """
     unavailable: dict[str, str] = {}
     with connection() as box:
-        state = partial(unavailable, "state", box.wifi.status, True)
-        guest = partial(unavailable, "guest", box.wifi.guest_enabled)
+        state = partial(unavailable, "state", lambda: _mapping(box.wifi.status()), True)
+        guest = partial(unavailable, "guest", lambda: flag(box.call("NMC.Guest", "get").get("Enable")))
         radios = partial(unavailable, "radios", box.wifi.radios, True)
-        networks = partial(unavailable, "networks", box.wifi.interfaces, True)
+        networks = partial(unavailable, "networks", lambda: _networks(box), True)
     if len(unavailable) == 4:
         raise ValueError("Aucun diagnostic Wi-Fi disponible : " + "; ".join(
             f"{section} {why}" for section, why in unavailable.items()))
@@ -158,17 +194,7 @@ def livebox_wifi() -> dict[str, Any]:
             "bandwidth": text(radio.get("CurrentOperatingChannelBandwidth") or radio.get("OperatingChannelBandwidth")),
             "standards": text(radio.get("OperatingStandards")),
         } for name, radio in (radios or {}).items() if isinstance(radio, dict)],
-        "networks": [{
-            "interface": network.name,
-            "band": network.band or None,
-            "guest": "guest" in network.name,
-            "enabled": network.enabled,
-            "status": network.status or None,
-            "security_mode": network.security_mode or None,
-            "wpa3": network.uses_wpa3,
-            "wps_enabled": network.wps_enabled,
-            "ssid_broadcast": network.advertised,
-        } for network in networks or []],
+        "networks": networks or [],
         "unavailable": unavailable,
     }
 
@@ -182,14 +208,12 @@ def livebox_dhcp() -> dict[str, Any]:
     """
     unavailable: dict[str, str] = {}
     with connection() as box:
-        pool = partial(unavailable, "pool", box.dhcp.pool_config, True)
+        pool = partial(unavailable, "pool", lambda: _pool(box), True)
         leases = partial(unavailable, "leases", box.dhcp.leases)
         reservations = partial(unavailable, "reservations", box.dhcp.static_leases)
     if len(unavailable) == 3:
         raise ValueError("Aucun diagnostic DHCP disponible : " + "; ".join(
             f"{section} {why}" for section, why in unavailable.items()))
-    if pool and isinstance(pool.get("default"), dict):
-        pool = pool["default"]
     pool_size = None
     if pool:
         try:
