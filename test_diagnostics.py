@@ -99,7 +99,7 @@ class Router(BaseHTTPRequestHandler):
         self.reply(200, answer if isinstance(answer, bytes) else json.dumps(answer).encode())
 
 
-class Diagnostics(unittest.IsolatedAsyncioTestCase):
+class DiagnosticCase(unittest.IsolatedAsyncioTestCase):
     @asynccontextmanager
     async def connect(self, replies=None, password=PASSWORD, url=None, **behaviour):
         handler = type('Box', (Router,), {'replies': replies or {}, **behaviour})
@@ -125,6 +125,8 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertPrivate(result)
         return result
 
+
+class Diagnostics(DiagnosticCase):
     async def test_tools_are_read_only_and_existing_ones_kept(self):
         async with self.connect() as client:
             tools = (await client.list_tools()).tools

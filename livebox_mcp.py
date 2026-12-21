@@ -253,9 +253,14 @@ def main():
     import sys
 
     import livebox_admin
+    import livebox_firewall
+    import livebox_network
+    import livebox_system
 
     if sys.argv[1:2] == ["confirm"]:
         raise SystemExit(livebox_admin.confirm(sys.argv[2:]))
+    for module in (livebox_system, livebox_network, livebox_firewall):
+        module.register(server, connection, read_only, partial, flag)
     if livebox_admin.enabled():
         livebox_admin.register(server, url, _guest_enabled)
     server.run(transport="stdio")

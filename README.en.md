@@ -80,7 +80,7 @@ The check asks for the model and firmware version without authentication. Defaul
 
 ## Compatibility
 
-All six diagnostics were checked on a French Livebox W7 (`SGW7-fr-G03.R11.C01_08`). Writes are experimental and tested only in simulation. Discovering a method does not prove that the router will accept a change.
+All 15 diagnostics were checked on a French Livebox W7 (`SGW7-fr-G03.R11.C01_08`). Writes are experimental and tested only in simulation. Discovering a method does not prove that the router will accept a change.
 
 | Box | Diagnostics | Administrative writes |
 | --- | --- | --- |
@@ -109,6 +109,17 @@ Give `LIVEBOX_PASSWORD` to the MCP process through the client's secret manager, 
 - `livebox_devices`: names and interfaces of active devices, without IP or MAC addresses.
 - `livebox_wifi`: radios, channels, guest network, security and WPS without SSIDs or keys.
 - `livebox_dhcp`: pool size, usage and lease counts without device names or addresses.
+- `livebox_system`: model, firmware and uptime in seconds.
+- `livebox_backup`: operator backup status and reported timestamp, without starting a backup.
+- `livebox_services`: IPTV and voice status without phone numbers or call history.
+- `livebox_traffic`: cumulative WAN bytes, packets and errors, not a speed test.
+- `livebox_ipv6`: IPv6 settings, address and prefix presence without disclosing either.
+- `livebox_device_summary`: known devices by activity and interface without names or addresses.
+- `livebox_firewall`: IPv4/IPv6 firewall levels and configured ping responses, without sending pings.
+- `livebox_exposure`: UPnP, DMZ and remote administration settings.
+- `livebox_forwardings`: NAT and IPv6 rule counts by state without ports or targets.
+
+All 15 diagnostic tools remain read-only in administration mode. Firewall settings alone cannot establish Internet reachability. No active probes are sent.
 
 Wi-Fi and DHCP report missing sections in `unavailable`. Unknown values are `null`, not necessarily disabled. A W7 can provide operational `status` without the configured `enabled` setting.
 

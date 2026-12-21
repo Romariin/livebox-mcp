@@ -17,7 +17,8 @@ if id "$user" >/dev/null 2>&1 || [ -e "$app" ] || [ -e "$conf" ] || [ -e "/home/
     exit 1
 fi
 install -d -m 755 "$app"
-install -m 644 livebox_mcp.py livebox_admin.py livebox_credentials.py livebox_transport.py pyproject.toml uv.lock README.md LICENSE "$app/"
+install -m 644 livebox_mcp.py livebox_admin.py livebox_credentials.py livebox_transport.py \
+    livebox_system.py livebox_network.py livebox_firewall.py pyproject.toml uv.lock README.md LICENSE "$app/"
 install -m 755 deploy/livebox-stdio "$app/stdio"
 # Use Debian's Python, not an interpreter stored in root's private home directory.
 uv sync --project "$app" --python /usr/bin/python3 --no-python-downloads --no-editable --no-dev --locked
