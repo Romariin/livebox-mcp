@@ -1,0 +1,19 @@
+services:
+  livebox:
+    image: livebox-mcp:1.0.1
+    build: .
+    pull_policy: never
+    stdin_open: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      LIVEBOX_URL: ${LIVEBOX_URL:-http://192.168.1.1/}
+      LIVEBOX_ADMIN: "0"
+      LIVEBOX_PASSWORD_FILE: /run/secrets/livebox_password
+    secrets:
+      - livebox_password
+
+secrets:
+  livebox_password:
+    file: ${LIVEBOX_PASSWORD_FILE:?Set LIVEBOX_PASSWORD_FILE to the absolute path of the password file}

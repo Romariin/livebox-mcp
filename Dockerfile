@@ -10,6 +10,9 @@ COPY livebox_mcp.py livebox_admin.py livebox_credentials.py livebox_transport.py
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.12-slim-trixie
+LABEL org.opencontainers.image.source="https://github.com/Romariin/livebox-mcp" \
+      org.opencontainers.image.licenses="MIT" \
+      io.modelcontextprotocol.server.name="io.github.Romariin/livebox-mcp"
 RUN useradd --system --uid 10001 --no-create-home livebox
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1

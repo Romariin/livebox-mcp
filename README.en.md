@@ -35,6 +35,16 @@ uv run --no-project --python 3.12 --with git+https://github.com/Romariin/livebox
 
 uvx doesn't use `uv.lock`: `liveboxapi` is pinned, but `mcp` is resolved within `>=1.20,<2`. To pin the code, use `git+https://github.com/Romariin/livebox-mcp@<commit>` as the URL. To get the latest `main`, run `uvx --refresh --from git+https://github.com/Romariin/livebox-mcp livebox-mcp` once, then stop it.
 
+### Debian or Proxmox LXC hub over SSH
+
+Docker is optional. On Debian with system Python ≥ 3.11, uv and OpenSSH, run `deploy/install-hub.sh /path/livebox.pub` as root from a trusted checkout using a dedicated Ed25519 public key. It creates `mcp-livebox` and installs to `/opt/mcp/livebox` without changing the SSH daemon or network. Ensure SSH allows this account and reads `~/.ssh/authorized_keys`.
+
+Provision `/etc/mcp/livebox/password` with a secret manager (one line, `root:mcp-livebox`, mode `0640`). Verify the host key first. Configure the client to run `ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -i /path/livebox mcp-livebox@HOST mcp`. The key is restricted to that command. No MCP port is needed.
+
+### Docker Compose
+
+Set `LIVEBOX_PASSWORD_FILE` to an absolute path outside the repository readable by container UID 10001. Compose mounts the file read-only. Run `docker compose build livebox`, then configure the client to run `docker compose -f /path/compose.yaml run --rm -T livebox` with `LIVEBOX_PASSWORD_FILE` set. Use `run`, not `up -d`: the client needs stdio. Administration stays disabled. To skip the build, load `docker-linux-ARCH.tar.gz` from the [release](https://github.com/Romariin/livebox-mcp/releases/tag/v1.0.1) with `docker load -i docker-linux-ARCH.tar.gz` (`ARCH`: `amd64` or `arm64`).
+
 ### With Docker
 
 Requirement: Docker. Build the image locally from `main` (Docker downloads the base images; no need to publish a Livebox MCP package):
