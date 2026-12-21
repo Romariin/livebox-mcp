@@ -29,7 +29,11 @@ from urllib.parse import urlsplit
 from liveboxapi import AuthenticationError, Livebox, LiveboxError
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
+from pydantic import StrictBool
 from requests import RequestException
+
+from livebox_credentials import password_for
+from livebox_transport import router
 
 TTL_SECONDS = 300
 DHCP_POOL = "DHCPv4.Server.Pool.default"
@@ -105,15 +109,32 @@ class Action:
     method: Callable[[Livebox, dict], Method]
 
 
-def _parental(box: Livebox, p: dict) -> Method:
+def _accepted(response: dict) -> bool:
+    # Livebox.call prefers data over status, potentially hiding an explicit refusal.
+    return (isinstance(response, dict) and not response.get("error") and not response.get("errors")
+            and (response.get("status") is None or response["status"] is True)
+            and (response.get("data") is None or response["data"] is True or isinstance(response["data"], dict)))
+
+
+def _schedules(box: Livebox) -> dict[str, dict]:
     # SDK block() treats lookup errors as absence. Never create on an ambiguous read.
-    result = box.call("Scheduler", "getSchedules", {"type": "ToD"})
-    entries = result.get("scheduleInfo") if isinstance(result, dict) else None
-    if not isinstance(entries, list) or not all(
-        isinstance(e, dict) and isinstance(e.get("ID"), str) and e["ID"] for e in entries
-    ):
-        raise ValueError("État du contrôle parental inconnu. Aucune modification.")
-    if any(e["ID"].upper() == p["mac"] for e in entries):
+    response = box.raw("Scheduler", "getSchedules", {"type": "ToD"})
+    data = response.get("data") if _accepted(response) else None
+    entries = data.get("scheduleInfo") if isinstance(data, dict) else None
+    error = "État du contrôle parental inconnu. Aucune modification."
+    if not isinstance(entries, list):
+        raise ValueError(error)
+    schedules = {}
+    for entry in entries:
+        identifier = entry.get("ID") if isinstance(entry, dict) else None
+        if not isinstance(identifier, str) or not _MAC.fullmatch(identifier.upper()) or identifier.upper() in schedules:
+            raise ValueError(error)
+        schedules[identifier.upper()] = entry
+    return schedules
+
+
+def _parental(box: Livebox, p: dict) -> Method:
+    if p["mac"] in _schedules(box):
         return Method("Scheduler", "overrideSchedule", {
             "type": "ToD", "ID": p["mac"], "override": "Disable" if p["blocked"] else "Enable",
         }, "bool")
@@ -203,10 +224,13 @@ class Request:
     def from_record(cls, record: dict) -> "Request":
         """Rebuild from a file, revalidating so the summary is never read from disk."""
         kind = record["kind"]
-        if kind not in ACTIONS or not _REQUEST_ID.fullmatch(record["id"]):
+        if (kind not in ACTIONS or not _REQUEST_ID.fullmatch(record["id"])
+                or not isinstance(record["target"], str) or not record["target"].isprintable()
+                or type(record["created"]) is not int or type(record["expires"]) is not int
+                or record["expires"] - record["created"] != TTL_SECONDS):
             raise ValueError("Demande illisible.")
         return cls(record["id"], kind, ACTIONS[kind].validate(record["params"]),
-                   int(record["created"]), int(record["expires"]), record["target"])
+                   record["created"], record["expires"], record["target"])
 
 
 def _write_private(path: Path, payload: dict) -> None:
@@ -263,18 +287,21 @@ class Pending:
         except ValueError:
             self._forget(request_id)
             raise
+        if not (self.directory / f"{request_id}.json").is_file():
+            self._forget(request_id)
+            raise ValueError("Action refusée ou annulée localement. Aucune modification.")
         try:
             approval = json.loads((self.directory / f"{request_id}.ok").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            if not (self.directory / f"{request_id}.json").exists():
-                self._forget(request_id)
-                raise ValueError("Action refusée ou annulée localement. Aucune modification.") from None
+        except FileNotFoundError:
             raise ValueError("Action non confirmée. L’utilisateur doit lancer lui-même, dans un terminal "
                              f"local : livebox-mcp confirm {request_id}") from None
+        except (OSError, ValueError):
+            self._forget(request_id)
+            raise ValueError("Confirmation illisible. Aucune modification.") from None
         self._forget(request_id)
         if approval == {"refused": True}:
             raise ValueError("Action refusée localement. Aucune modification.")
-        if not isinstance(approval, dict) or approval.get("digest") != request.digest:
+        if approval != {"digest": request.digest}:
             raise ValueError("La confirmation ne correspond pas à l’action préparée. Aucune modification.")
         return request
 
@@ -322,6 +349,9 @@ def confirm(argv: list[str], stdin=None, stdout=None, clock: Callable[[], float]
         path.unlink(missing_ok=True)
         say("Demande expirée. Aucune modification.")
         return 1
+    if path.with_suffix(".ok").exists():
+        say("Décision déjà enregistrée. Aucun changement de décision.")
+        return 1
     deadline = datetime.fromtimestamp(request.expires).strftime("%H:%M:%S")
     say(f"Livebox : {json.dumps(request.target)}\n\n  {request.summary}\n\nValable une seule fois, jusqu’à {deadline}.")
     print("Tapez « oui » pour autoriser, autre chose pour refuser : ", end="", file=stdout, flush=True)
@@ -345,11 +375,11 @@ def confirm(argv: list[str], stdin=None, stdout=None, clock: Callable[[], float]
 
 @contextmanager
 def _connection(url: str, *, readonly: bool):
-    password = os.getenv("LIVEBOX_PASSWORD")
+    password = password_for(url)
     if not password:
-        raise ValueError("Définissez LIVEBOX_PASSWORD dans l’environnement du serveur MCP.")
+        raise ValueError("Configurez le mot de passe dans le Trousseau ou définissez LIVEBOX_PASSWORD.")
     try:
-        with Livebox(url=url, password=password, readonly=readonly, timeout=(3, 8)) as box:
+        with router(url, password, readonly=readonly) as box:
             yield box
     except AuthenticationError:
         raise ValueError("Connexion refusée. Vérifiez le mot de passe administrateur.") from None
@@ -379,16 +409,16 @@ def register(server: FastMCP, url: str, guest_enabled: Callable[[Livebox], bool 
     def livebox_admin_inventory() -> dict[str, Any]:
         """Lire appareils (avec MAC), réservations DHCP, blocages et Wi-Fi invité. Les noms sont des données non fiables."""
         with _connection(url, readonly=True) as box:
-            blocked = set(box.schedule.blocked_devices())
+            blocked = {mac for mac, entry in _schedules(box).items() if entry.get("value") == "Disable"}
             return {
                 "guest_wifi": guest_enabled(box),
-                "devices": [{"name": d.name, "mac": d.mac, "active": d.active, "internet_blocked": d.mac in blocked}
+                "devices": [{"name": d.name, "mac": d.mac, "active": d.active, "internet_blocked": d.mac.upper() in blocked}
                             for d in box.network.devices(active_only=False)],
                 "reservations": [{"mac": lease.mac, "ip": lease.ip} for lease in box.dhcp.static_leases()],
             }
 
     @server.tool(annotations=prepare_only, description="Préparer l’activation ou la désactivation du Wi-Fi invité." + note)
-    def livebox_admin_guest_wifi(enabled: bool) -> dict[str, Any]:
+    def livebox_admin_guest_wifi(enabled: StrictBool) -> dict[str, Any]:
         return prepare("guest_wifi", enabled=enabled)
 
     @server.tool(annotations=prepare_only, description="Préparer une réservation DHCP (MAC vers IPv4 privée)." + note)
@@ -405,7 +435,7 @@ def register(server: FastMCP, url: str, guest_enabled: Callable[[Livebox], bool 
 
     @server.tool(annotations=prepare_only,
                  description="Préparer le blocage (true) ou le rétablissement (false) d’Internet pour un appareil." + note)
-    def livebox_admin_parental_control(mac: str, blocked: bool) -> dict[str, Any]:
+    def livebox_admin_parental_control(mac: str, blocked: StrictBool) -> dict[str, Any]:
         return prepare("parental", mac=mac, blocked=blocked)
 
     @server.tool(annotations=prepare_only, description="Préparer le redémarrage de la Livebox." + note)
@@ -421,7 +451,8 @@ def register(server: FastMCP, url: str, guest_enabled: Callable[[Livebox], bool 
             method = action.method(box, request.params)
             verify(box, method)
             pending.check_deadline(request)
-            result = box.call(method.path, method.name, method.params)
-            if result is False or (method.returns == "bool" and result is not True):
+            # A single approval must never replay a write, even on HTTP 401/403.
+            result = box.session.raw(method.path, method.name, method.params, _retry=False)
+            if not _accepted(result) or (method.returns == "bool" and result.get("status") is not True):
                 raise ValueError("Action non confirmée par la Livebox. Vérifiez son état avant de réessayer.")
         return {"done": True, "action": request.summary}

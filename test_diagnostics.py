@@ -174,6 +174,21 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(content['radios'], [])
         self.assertEqual([n['interface'] for n in content['networks']], ['vap2g0priv', 'vap6g0priv', 'vap5g0guest'])
 
+    async def test_operational_status_is_not_configuration(self):
+        replies = dict(W7_WIFI)
+        replies[('NeMo.Intf.lan', 'getMIBs', 'wlanradio')] = {'status': {'wlanradio': {
+            'rad2g0': {'RadioStatus': 'Up'}, 'rad5g0': {'Enable': True, 'RadioStatus': 'Down'},
+        }}}
+        replies[('NeMo.Intf.lan', 'getMIBs', 'wlanvap')] = {'status': {'wlanvap': {
+            'vap2g0priv': {'VAPStatus': 'Up'}, 'vap5g0priv0': {'Status': 'Down'},
+        }}}
+        result = await self.call('livebox_wifi', replies=replies)
+        content = result.structuredContent
+        self.assertEqual([(r['status'], r['enabled']) for r in content['radios']],
+                         [('Up', None), ('Down', True)])
+        self.assertEqual([(v['status'], v['enabled']) for v in content['networks'][:2]],
+                         [('Up', None), ('Down', None)])
+
     async def test_wifi_unknown_flags(self):
         replies = dict(W7_WIFI)
         replies[('NeMo.Intf.lan', 'getMIBs', 'wlanvap')] = {'status': {'wlanvap': {'vap2g0priv': {}}}}

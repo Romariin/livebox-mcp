@@ -1,6 +1,6 @@
 [project]
 name = "livebox-mcp"
-version = "1.0.0rc1"
+version = "1.0.0"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -9,7 +9,7 @@ requires-python = ">=3.11"
 dependencies = ["liveboxapi==0.1.1", "mcp>=1.20,<2"]
 keywords = ["mcp", "livebox", "orange", "router", "diagnostics"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
@@ -28,7 +28,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-include = ["livebox_mcp.py", "livebox_admin.py"]
+only-include = ["livebox_mcp.py", "livebox_admin.py", "livebox_credentials.py", "livebox_transport.py"]
 
 [tool.hatch.build.targets.sdist]
-include = ["livebox_mcp.py", "livebox_admin.py", "test_server.py", "test_admin.py", "test_diagnostics.py", "README.md", "README.en.md", "LICENSE", "uv.lock"]
+only-include = ["livebox_mcp.py", "livebox_admin.py", "livebox_credentials.py", "livebox_transport.py", "test_server.py", "test_admin.py", "test_diagnostics.py", "test_credentials.py", "README.md", "README.en.md", "LICENSE", "uv.lock"]

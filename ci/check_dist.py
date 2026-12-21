@@ -7,9 +7,9 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-WHEEL = {'livebox_mcp.py', 'livebox_admin.py'}
+WHEEL = {'livebox_mcp.py', 'livebox_admin.py', 'livebox_credentials.py', 'livebox_transport.py'}
 SDIST = {
-    *WHEEL, 'test_server.py', 'test_admin.py', 'test_diagnostics.py', 'pyproject.toml', 'uv.lock',
+    *WHEEL, 'test_server.py', 'test_admin.py', 'test_diagnostics.py', 'test_credentials.py', 'pyproject.toml', 'uv.lock',
     'README.md', 'README.en.md', 'LICENSE', 'PKG-INFO', '.gitignore',
 }
 ENTRY_POINT = 'livebox-mcp = livebox_mcp:main'
