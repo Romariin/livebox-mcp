@@ -1,13 +1,10 @@
 """Administration optionnelle de la Livebox, désactivée par défaut.
 
-Le modèle ne fait que préparer une action parmi une liste fermée. Rien n’est
-écrit tant qu’un humain ne l’a pas confirmée lui-même, dans un terminal local,
-avec ``livebox-mcp confirm <id>``. La confirmation est liée au contenu exact de
-l’action par une empreinte, expire, et ne sert qu’une fois. Juste avant
-d’écrire, le serveur lit sur la box la signature de chaque méthode appelée et
-refuse si elle ne correspond pas : aucune méthode n’est devinée.
+La politique de confirmation est fixée au démarrage, jamais par un argument
+du modèle. Chaque demande expire et ne sert qu’une fois, même en mode all-in.
 """
 
+import asyncio
 import hashlib
 import ipaddress
 import json
@@ -27,9 +24,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from liveboxapi import AuthenticationError, Livebox, LiveboxError
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import StrictBool
+from pydantic import BaseModel, ConfigDict, StrictBool
 from requests import RequestException
 
 from livebox_credentials import password_for
@@ -206,6 +203,7 @@ class Request:
     created: int
     expires: int
     target: str
+    mode: str = "terminal"
 
     @property
     def summary(self) -> str:
@@ -259,12 +257,14 @@ class Pending:
         self._clock = clock
         self._requests: dict[str, Request] = {}
 
-    def prepare(self, kind: str, params: dict) -> Request:
+    def prepare(self, kind: str, params: dict, mode: str = "terminal") -> Request:
         now = int(self._clock())
-        request = Request(secrets.token_hex(8), kind, ACTIONS[kind].validate(params), now, now + TTL_SECONDS, self.target)
+        request = Request(secrets.token_hex(8), kind, ACTIONS[kind].validate(params),
+                          now, now + TTL_SECONDS, self.target, mode)
         with self._lock:
-            self._purge(now)
-            _write_private(self.directory / f"{request.id}.json", request.record())
+            self._purge(now, mode == "terminal")
+            if mode == "terminal":
+                _write_private(self.directory / f"{request.id}.json", request.record())
             self._requests[request.id] = request
         return request
 
@@ -287,6 +287,9 @@ class Pending:
         except ValueError:
             self._forget(request_id)
             raise
+        if request.mode != "terminal":
+            # Claim before awaiting the client: refusal, cancellation and timeout are final.
+            return self._requests.pop(request_id)
         if not (self.directory / f"{request_id}.json").is_file():
             self._forget(request_id)
             raise ValueError("Action refusée ou annulée localement. Aucune modification.")
@@ -306,14 +309,16 @@ class Pending:
         return request
 
     def _forget(self, request_id: str) -> None:
-        self._requests.pop(request_id, None)
+        request = self._requests.pop(request_id, None)
+        if not request or request.mode != "terminal":
+            return
         for suffix in (".json", ".ok"):
             (self.directory / f"{request_id}{suffix}").unlink(missing_ok=True)
 
-    def _purge(self, now: int) -> None:
+    def _purge(self, now: int, clean_files: bool) -> None:
         for request_id in [r.id for r in self._requests.values() if r.expires <= now]:
             self._forget(request_id)
-        if not self.directory.is_dir():
+        if not clean_files or not self.directory.is_dir():
             return
         for path in self.directory.iterdir():
             try:
@@ -389,21 +394,67 @@ def _connection(url: str, *, readonly: bool):
         raise ValueError("Requête refusée par la box ou réponse incompatible avec ce firmware.") from None
 
 
+class _Approval(BaseModel):
+    model_config = ConfigDict(strict=True)
+    confirmer: bool
+
+
+class _CriticalApproval(_Approval):
+    confirmation: str
+
+
+async def _prompt(ctx: Context, request: Request) -> None:
+    critical = request.kind == "reboot" or (
+        request.kind == "parental" and request.params["blocked"])
+    message = f"Livebox {request.target}\n{request.summary}\nConfirmer cette opération ?"
+    if critical:
+        message += " Cochez la case et saisissez CONFIRMER pour accepter la coupure."
+    try:
+        async with asyncio.timeout(max(0, request.expires - time.time())):
+            answer = await ctx.elicit(message, _CriticalApproval if critical else _Approval)
+    except TimeoutError:
+        raise ValueError("Confirmation expirée. Aucune modification.") from None
+    if (answer.action != "accept" or not answer.data.confirmer
+            or (critical and answer.data.confirmation != "CONFIRMER")):
+        raise ValueError("Action non confirmée. Aucune modification.")
+
+
 def register(server: FastMCP, url: str, guest_enabled: Callable[[Livebox], bool | None]) -> None:
     """Add the admin tools. Called only when ``LIVEBOX_ADMIN=1``."""
+    policy = os.getenv("LIVEBOX_CONFIRMATION", "terminal")
+    if policy not in {"terminal", "interactive", "chat", "all-in"}:
+        raise ValueError("LIVEBOX_CONFIRMATION : terminal, interactive, chat ou all-in attendu.")
     pending = Pending(state_dir(), url)
 
     def prepare(kind: str, **params: Any) -> dict:
-        request = pending.prepare(kind, params)
+        mode = policy
+        if policy == "interactive":
+            client = server.get_context().session.client_params
+            caps = client.capabilities.elicitation if client else None
+            if caps is None or (getattr(caps, "url", None) is not None and getattr(caps, "form", None) is None):
+                mode = "terminal"
+        request = pending.prepare(kind, params, mode)
+        if mode == "terminal":
+            step = (f"Demandez à l’utilisateur de lancer lui-même dans un terminal local : "
+                    f"livebox-mcp confirm {request.id} — puis appelez livebox_admin_execute.")
+        elif mode == "interactive":
+            step = "Appelez livebox_admin_execute pour afficher la confirmation MCP à l’utilisateur."
+        elif mode == "chat":
+            step = ("Présentez la cible et l’action exacte dans un formulaire de confirmation. "
+                    "Exigez une seconde validation pour un redémarrage ou un blocage Internet. "
+                    "Transmettez la réponse explicite via confirmed dans livebox_admin_execute.")
+        else:
+            step = "Attention : livebox_admin_execute appliquera cette action sans confirmation."
         return {
             "request_id": request.id,
             "action": request.summary,
             "expires_in_seconds": TTL_SECONDS,
-            "next_step": (f"Demandez à l’utilisateur de lancer lui-même dans un terminal local : "
-                          f"livebox-mcp confirm {request.id} — puis appelez livebox_admin_execute."),
+            "target": request.target,
+            "confirmation": mode,
+            "next_step": step,
         }
 
-    note = " N’écrit rien : l’utilisateur doit confirmer lui-même dans un terminal local. Ne confirmez jamais à sa place."
+    note = " Préparation uniquement. Suivez next_step. Ne confirmez jamais à la place de l’utilisateur."
 
     @server.tool(annotations=read_only)
     def livebox_admin_inventory() -> dict[str, Any]:
@@ -442,10 +493,8 @@ def register(server: FastMCP, url: str, guest_enabled: Callable[[Livebox], bool 
     def livebox_admin_reboot() -> dict[str, Any]:
         return prepare("reboot")
 
-    @server.tool(annotations=writes_to_box)
-    def livebox_admin_execute(request_id: str) -> dict[str, Any]:
-        """Exécuter une action préparée, uniquement si l’utilisateur l’a confirmée localement et avant expiration."""
-        request = pending.take(request_id)
+    def apply(request: Request) -> dict[str, Any]:
+        pending.check_deadline(request)
         action = ACTIONS[request.kind]
         with _connection(url, readonly=False) as box:
             method = action.method(box, request.params)
@@ -456,3 +505,25 @@ def register(server: FastMCP, url: str, guest_enabled: Callable[[Livebox], bool 
             if not _accepted(result) or (method.returns == "bool" and result.get("status") is not True):
                 raise ValueError("Action non confirmée par la Livebox. Vérifiez son état avant de réessayer.")
         return {"done": True, "action": request.summary}
+
+    if policy == "chat":
+        @server.tool(annotations=writes_to_box)
+        def livebox_admin_execute(request_id: str, confirmed: StrictBool) -> dict[str, Any]:
+            """Transmettre la décision explicite de l’utilisateur dans le chat. Un refus annule la demande."""
+            request = pending.take(request_id)
+            if not confirmed:
+                raise ValueError("Action refusée. Aucune modification.")
+            return apply(request)
+    else:
+        description = {
+            "terminal": "Exécuter après confirmation dans le terminal personnel de l’utilisateur.",
+            "interactive": "Demander la confirmation MCP puis exécuter. Sans formulaire, confirmation terminal requise.",
+            "all-in": "Exécuter immédiatement la demande préparée, SANS confirmation, même pour un redémarrage.",
+        }[policy]
+
+        @server.tool(annotations=writes_to_box, description=description)
+        async def livebox_admin_execute(request_id: str, ctx: Context) -> dict[str, Any]:
+            request = pending.take(request_id)
+            if request.mode == "interactive":
+                await _prompt(ctx, request)
+            return await asyncio.to_thread(apply, request)

@@ -168,6 +168,17 @@ Le serveur communique avec la box via [liveboxapi](https://github.com/antnardo/l
 
 Réserver ce mode à un client MCP de confiance **sans accès au terminal ni aux fichiers du compte qui lance le serveur**. Un agent qui contrôle ce compte pourrait fabriquer une confirmation. Ajouter `LIVEBOX_ADMIN=1` à l’environnement du serveur avec `LIVEBOX_PASSWORD`, puis relancer le client. Retirer `LIVEBOX_ADMIN` et relancer pour revenir en lecture seule.
 
+Avec `LIVEBOX_ADMIN=1`, choisir `LIVEBOX_CONFIRMATION` au démarrage du serveur (pour SSH, dans la ligne `env -i` du lanceur sur le serveur). Le client ne peut pas changer ce réglage par appel. Sans administration, aucun de ces modes n’autorise l’écriture.
+
+| Mode | Décision avant écriture |
+|---|---|
+| `terminal` (par défaut) | Confirmation séparée par la personne, procédure ci-dessous. |
+| `interactive` | `livebox_admin_execute` ouvre un formulaire MCP chez les clients compatibles. Pour redémarrer ou bloquer Internet, cocher et taper `CONFIRMER`. Sans prise en charge des formulaires, passage au terminal dès la préparation. Un refus ou une annulation ne déclenche jamais de repli. |
+| `chat` | Le client présente la cible et l’action dans la conversation, demande une seconde validation pour un redémarrage ou un blocage et transmet `confirmed: true` ou `false` avec l’identifiant. **Le serveur fait confiance au client : l’agent peut répondre lui-même.** |
+| `all-in` | **Aucune confirmation côté serveur**, même pour un redémarrage. Tout client ayant accès au serveur peut exécuter les actions ci-dessous. |
+
+Utiliser `interactive` uniquement si le client présente réellement le formulaire à un humain. Préférer `terminal` pour une décision indépendante du client. Tous les modes conservent la préparation, le délai de cinq minutes, l’usage unique et les vérifications du firmware. La préparation indique le mode effectif dans `confirmation` et la suite dans `next_step`.
+
 `livebox_admin_inventory` expose aussi les adresses MAC, les réservations (IPv4 locales), les blocages et l’état du réseau invité au client IA. Les outils suivants ne font que préparer une demande :
 
 - `livebox_admin_guest_wifi` : activer ou désactiver le réseau invité sans changer sa clé.
@@ -176,7 +187,7 @@ Réserver ce mode à un client MCP de confiance **sans accès au terminal ni aux
 - `livebox_admin_parental_control` : forcer le blocage ou l’autorisation d’Internet pour une MAC, sans éditeur d’horaires. L’autorisation peut primer sur un planning existant.
 - `livebox_admin_reboot` : redémarrer la box, avec interruption temporaire des services.
 
-**Exemple :** demander de préparer la désactivation du Wi-Fi invité. Dans votre propre terminal sur la machine du serveur, sous le même compte, exécuter `.venv/bin/livebox-mcp confirm <identifiant>` depuis le projet, en remplaçant `<identifiant>` par les 16 caractères hexadécimaux reçus. Vérifier la box et l’action affichées. Taper `oui` pour autoriser ou `non` pour refuser. Ne jamais déléguer cette étape à l’agent. Le terminal n’a pas besoin du mot de passe.
+**Mode terminal uniquement :** demander de préparer la désactivation du Wi-Fi invité. Dans votre propre terminal sur la machine du serveur, sous le même compte, exécuter `.venv/bin/livebox-mcp confirm <identifiant>` depuis le projet, en remplaçant `<identifiant>` par les 16 caractères hexadécimaux reçus. Vérifier la box et l’action affichées. Taper `oui` pour autoriser ou `non` pour refuser. Ne jamais déléguer cette étape à l’agent. Le terminal n’a pas besoin du mot de passe.
 
 Le client peut alors appeler `livebox_admin_execute` avec ce seul identifiant. Chaque demande expire **cinq minutes après sa préparation** et disparaît au redémarrage du serveur. L’autorisation vaut pour une seule tentative, même en cas d’erreur. Les fichiers locaux de demande et de décision sont sous `$XDG_STATE_HOME/livebox-mcp/admin` (par défaut `~/.local/state/livebox-mcp/admin`) ; utiliser le même répertoire privé dans les deux environnements, sur un système acceptant les liens physiques. Des fichiers périmés peuvent rester jusqu’à la prochaine préparation.
 
