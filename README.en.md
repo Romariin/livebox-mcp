@@ -2,7 +2,7 @@
 
 *[Version française](README.md)*
 
-Unofficial local MCP server for read-only diagnostics of an Orange Livebox. Targets: Livebox 7 and W7. Available data depends on the firmware. No port to open, no configuration change.
+Unofficial local MCP server for Orange Livebox diagnostics. Read-only by default, with optional administration. Targets: Livebox 7 and W7. Available data depends on the firmware. No port to open.
 
 ## One-command install
 
@@ -68,9 +68,9 @@ The check asks for the model and firmware version without authentication. Defaul
 
 ## Compatibility
 
-Only identification of a Livebox W7 has been checked on a real box. Everything else is checked against a local HTTP simulation whose responses are hand-written in [test_server.py](test_server.py): this proves the server's behavior, not firmware compatibility.
+Only identification of a Livebox W7 has been checked on a real box. Local HTTP simulations test authenticated diagnostics and administration, not actual firmware compatibility.
 
-| Box | `livebox_identify` | `livebox_status`, `livebox_fiber`, `livebox_devices` |
+| Box | `livebox_identify` | Authenticated diagnostics and administration |
 | --- | --- | --- |
 | Livebox W7 | Checked on a real box | Simulation only |
 | Livebox 7 | Not checked (target) | Simulation only |
@@ -93,8 +93,18 @@ Give `LIVEBOX_PASSWORD` to the MCP process through the client's secret manager, 
 - `livebox_status`: Internet link and fiber state.
 - `livebox_fiber`: optical power and temperature when available on `veip0`.
 - `livebox_devices`: names and interfaces of active devices, without IP or MAC addresses.
+- `livebox_wifi`: radios, channels, guest network, security and WPS without SSIDs or keys.
+- `livebox_dhcp`: pool size, usage and lease counts without device names or addresses.
+
+Wi-Fi and DHCP report missing sections in `unavailable`. Unknown values are `null`, not necessarily disabled.
 
 The server talks to the box through [liveboxapi](https://github.com/antnardo/liveboxapi). The default address uses unencrypted HTTP: keep this to a trusted local network. Results, device names included, may be sent to the AI provider by the client. Don't treat names as instructions.
+
+## Optional administration
+
+Keep the default read-only mode if the agent has shell or file access to the server account: it could approve its own requests. For an isolated, trusted server account, set `LIVEBOX_ADMIN=1` and restart the MCP client. The inventory includes MAC addresses and local IPv4 reservations. Tools can prepare guest Wi-Fi changes, DHCP reservations, device renaming, parental controls and a reboot (interrupts connectivity).
+
+On the server, as the same user, run `livebox-mcp confirm <request_id>` yourself in an interactive terminal. Check the target and action. Type `oui` to approve or `non` to refuse. Never delegate confirmation. `livebox_admin_execute` can use that approval once, within five minutes of preparation. Both processes must share the same private state directory. The Docker example is for read-only diagnostics. See the [French guide](README.md#administration-facultative) for details.
 
 ## Development
 

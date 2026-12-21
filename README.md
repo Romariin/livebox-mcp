@@ -1,5 +1,7 @@
 # Livebox MCP
 
+*[English version](README.en.md)*
+
 Serveur MCP local non officiel pour diagnostiquer une Livebox Orange. Lecture seule par défaut, administration facultative. Cible : Livebox 7 et W7. La disponibilité des données dépend du firmware. Aucun port à ouvrir.
 
 ## Installation en une commande
@@ -66,9 +68,9 @@ La vérification demande le modèle et la version du firmware sans authentificat
 
 ## Compatibilité
 
-Seule l’identification d’une Livebox W7 a été vérifiée sur une box réelle. Tout le reste est vérifié contre une simulation HTTP locale dont les réponses sont écrites à la main dans [test_server.py](test_server.py) : cela prouve le comportement du serveur, pas la compatibilité d’un firmware.
+Seule l’identification d’une Livebox W7 a été vérifiée sur une box réelle. Les diagnostics authentifiés et l’administration ont été testés sur des simulations HTTP locales, sans validation du firmware réel.
 
-| Box | `livebox_identify` | `livebox_status`, `livebox_fiber`, `livebox_devices` |
+| Box | `livebox_identify` | Diagnostics authentifiés et administration |
 | --- | --- | --- |
 | Livebox W7 | Vérifiée sur une box réelle | Simulation uniquement |
 | Livebox 7 | Non vérifiée (cible) | Simulation uniquement |
@@ -144,6 +146,16 @@ Réserver ce mode à un client MCP de confiance **sans accès au terminal ni aux
 Le client peut alors appeler `livebox_admin_execute` avec ce seul identifiant. Chaque demande expire **cinq minutes après sa préparation** et disparaît au redémarrage du serveur. L’autorisation vaut pour une seule tentative, même en cas d’erreur. Les fichiers locaux de demande et de décision sont sous `$XDG_STATE_HOME/livebox-mcp/admin` (par défaut `~/.local/state/livebox-mcp/admin`) ; utiliser le même répertoire privé dans les deux environnements, sur un système acceptant les liens physiques. Des fichiers périmés peuvent rester jusqu’à la prochaine préparation.
 
 Les opérations suivent `liveboxapi` et les [signatures publiées pour la W7](https://github.com/p-dor/LiveboxMonitor/tree/main/docs/API%20Documentation/Livebox%207%20W7). Avant l’écriture, le serveur vérifie sur la box la méthode, son type de retour et les paramètres envoyés. Si cette vérification est impossible, il refuse l’action. Aucun appel libre à l’API. En cas de coupure, vérifier l’état dans l’interface de la box avant de recommencer.
+
+## Développement
+
+```sh
+git clone https://github.com/Romariin/livebox-mcp.git
+cd livebox-mcp
+uv sync --locked
+```
+
+Pour lancer cette copie depuis le client MCP, utiliser comme `command` le chemin absolu `/chemin/absolu/livebox-mcp/.venv/bin/livebox-mcp` (sur macOS/Linux, `pwd` dans le dossier du projet).
 
 ## Tests
 
