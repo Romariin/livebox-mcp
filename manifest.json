@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "livebox-mcp",
   "display_name": "Livebox MCP",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Read-only local diagnostics for Orange Livebox routers.",
   "author": {"name": "Romariin"},
   "repository": {"type": "git", "url": "https://github.com/Romariin/livebox-mcp.git"},

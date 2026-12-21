@@ -127,7 +127,9 @@ The server talks to the box through [liveboxapi](https://github.com/antnardo/liv
 
 ## Optional administration (experimental)
 
-Keep the default read-only mode if the agent has shell or file access to the server account: it could approve its own requests. For an isolated, trusted server account, set `LIVEBOX_ADMIN=1` and restart the MCP client. The inventory includes MAC addresses and local IPv4 reservations. Tools can prepare guest Wi-Fi changes, DHCP reservations, device renaming, parental controls and a reboot (interrupts connectivity).
+Keep the default read-only mode if the agent has shell or file access to the server account: it could approve its own requests. For an isolated, trusted server account, set `LIVEBOX_ADMIN=1` and restart the MCP client. The inventory includes MAC addresses, local IPv4 addresses, interfaces, device types, the DHCP range (`dhcp_pool`, with `start` and `end`) and reservations. `livebox_admin_forwardings` lists IPv4 port forwardings with their ports and targets. Unknown fields are `null`. Tools can prepare guest Wi-Fi and WPS changes, DHCP reservations, device renaming, port forwardings, parental controls and a reboot (interrupts connectivity).
+
+`livebox_admin_forward_add` opens a port from the Internet to a private IPv4 address over `tcp`, `udp` or `both`. Use ports 1 to 65535 or ranges of equal size (`8000-8010`). It refuses a name or external port already in use, even by a disabled rule. `livebox_admin_forward_delete` only removes `webui` or `upnp` rules and needs the exact `id`, `origin` and `ip` from the list. If the rule is saved but the firewall commit fails, the tool returns an error starting with `Résultat partiel` and retries nothing: check the forwardings in the router interface.
 
 With `LIVEBOX_ADMIN=1`, set `LIVEBOX_CONFIRMATION` on the server at startup (in the launcher's `env -i` for SSH). All modes require a prepared, single-use request, expire after five minutes and check firmware compatibility. Follow the returned `confirmation` and `next_step` fields.
 
