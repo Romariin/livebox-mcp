@@ -66,6 +66,14 @@ def livebox_devices() -> dict[str, list[dict[str, str]]]:
 
 
 def main():
+    import sys
+
+    import livebox_admin
+
+    if sys.argv[1:2] == ["confirm"]:
+        raise SystemExit(livebox_admin.confirm(sys.argv[2:]))
+    if livebox_admin.enabled():
+        livebox_admin.register(server, url)
     server.run(transport="stdio")
 
 

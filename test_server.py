@@ -39,18 +39,26 @@ class Router(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(reply).encode())
 
 
-class Integration(unittest.IsolatedAsyncioTestCase):
+class StdioCase(unittest.IsolatedAsyncioTestCase):
     @asynccontextmanager
-    async def connect(self, password):
-        router = HTTPServer(('127.0.0.1', 0), Router)
+    async def connect(self, password, handler=Router, **env):
+        router = HTTPServer(('127.0.0.1', 0), handler)
         threading.Thread(target=router.serve_forever, args=(0.02,), daemon=True).start()
         self.addCleanup(router.server_close)
         self.addCleanup(router.shutdown)
         params = StdioServerParameters(command=sys.executable, args=['-m', 'livebox_mcp'], env={
-            'LIVEBOX_URL': f'http://127.0.0.1:{router.server_port}/', 'LIVEBOX_PASSWORD': password})
+            'LIVEBOX_URL': f'http://127.0.0.1:{router.server_port}/', 'LIVEBOX_PASSWORD': password, **env})
         async with stdio_client(params) as streams, ClientSession(*streams) as client:
             await client.initialize()
             yield client
+
+
+class Integration(StdioCase):
+    async def test_read_only_by_default(self):
+        async with self.connect('test') as client:
+            tools = (await client.list_tools()).tools
+            self.assertTrue(all(tool.annotations.readOnlyHint for tool in tools))
+            self.assertFalse(any(tool.name.startswith('livebox_admin_') for tool in tools))
 
     async def test_partial_responses_and_privacy(self):
         expected_results = {
