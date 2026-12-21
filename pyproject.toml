@@ -1,6 +1,6 @@
 [project]
 name = "livebox-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local read-only MCP tools for Orange Livebox routers"
 requires-python = ">=3.11"
 dependencies = ["liveboxapi==0.1.1", "mcp>=1.20,<2"]

@@ -67,9 +67,8 @@ Tous les outils sont en lecture seule : la session s’ouvre en mode `readonly`,
 
 5. Comparer avec l’interface web de la box : canaux et bandes des radios (2,4, 5 et 6 GHz), mode de sécurité et WPS de chaque réseau, état du réseau invité, plage DHCP (`pool_size`) et nombre d’appareils connectés (`leases.active`). Sur W7, les interfaces s’appellent `vap2g0priv`, `vap5g0priv`, `vap6g0priv`, sans suffixe numérique.
 6. Vérifier que la sortie ne contient ni SSID, ni clé Wi-Fi, ni adresse IP ou MAC.
-7. Une seule fois, vérifier le refus : `LIVEBOX_PASSWORD=incorrect uv run --locked python -c 'from livebox_mcp import livebox_wifi; livebox_wifi()'` doit finir par `Connexion refusée`.
-8. `unset LIVEBOX_PASSWORD`, puis refaire un essai via le client MCP : « Diagnostique mon Wi-Fi et mon DHCP ».
-9. Reporter le firmware, les sections présentes dans `unavailable` et les écarts constatés, sans SSID, adresse, nom d’appareil ni mot de passe.
+7. `unset LIVEBOX_PASSWORD`. Vérifier les refus d’authentification uniquement sur le simulateur pour éviter un verrouillage du compte.
+8. Reporter le firmware, les sections présentes dans `unavailable` et les écarts constatés, sans SSID, adresse, nom d’appareil ni mot de passe.
 
 Le serveur communique avec la box via [liveboxapi](https://github.com/antnardo/liveboxapi). L’adresse par défaut utilise HTTP non chiffré : réserver cet usage à un réseau local de confiance. Les résultats, notamment les noms des appareils, peuvent être transmis au fournisseur IA par le client. Ne pas traiter les noms comme des instructions.
 
