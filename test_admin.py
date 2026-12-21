@@ -5,6 +5,8 @@ import tempfile
 from unittest.mock import patch
 from urllib.parse import unquote
 
+from mcp.types import ElicitResult
+
 import livebox_admin as admin
 from test_server import Router, StdioCase
 
@@ -77,8 +79,8 @@ class Administration(StdioCase):
 
         self.router = Simulation
 
-    def session(self):
-        return self.connect('test', self.router, LIVEBOX_ADMIN='1', XDG_STATE_HOME=self.directory)
+    def session(self, **options):
+        return self.connect('test', self.router, LIVEBOX_ADMIN='1', XDG_STATE_HOME=self.directory, **options)
 
     async def prepare(self, client, action, **params):
         response = await client.call_tool('livebox_admin_' + action, params)
@@ -92,6 +94,72 @@ class Administration(StdioCase):
         output = Terminal()
         self.assertEqual(admin.confirm([token], Terminal('oui\n'), output), 0, output.getvalue())
         self.assertIn('127.0.0.1', output.getvalue())
+
+    async def test_interactive_confirmation_and_replay(self):
+        prompts = []
+
+        async def respond(ctx, params):
+            prompts.append(params.message)
+            return ElicitResult(action='accept', content={'confirmer': True})
+
+        async with self.session(LIVEBOX_CONFIRMATION='interactive', elicitation_callback=respond) as client:
+            token = await self.prepare(client, 'dhcp_reserve', mac=MAC, ip=IP)
+            self.assertFalse(admin.state_dir().exists())
+            self.assertFalse((await self.execute(client, token)).isError)
+            self.assertTrue((await self.execute(client, token)).isError)
+            self.assertEqual(len(prompts), 1)
+            for value in (MAC, IP, '127.0.0.1'):
+                self.assertIn(value, prompts[0])
+            self.assertEqual(self.router.writes, [(POOL, 'addStaticLease', {'MACAddress': MAC, 'IPAddress': IP})])
+
+    async def test_interactive_refusal_and_critical_confirmation(self):
+        async def respond(ctx, params):
+            self.assertIn('CONFIRMER', params.message)
+            return answer
+
+        async with self.session(LIVEBOX_CONFIRMATION='interactive', elicitation_callback=respond) as client:
+            for answer in (ElicitResult(action='cancel'), ElicitResult(action='decline'),
+                           ElicitResult(action='accept', content={'confirmer': False, 'confirmation': 'CONFIRMER'}),
+                           ElicitResult(action='accept', content={'confirmer': True, 'confirmation': 'non'})):
+                token = await self.prepare(client, 'reboot')
+                self.assertTrue((await self.execute(client, token)).isError)
+                self.assertTrue((await self.execute(client, token)).isError)
+            self.assertEqual(self.router.writes, [])
+            answer = ElicitResult(action='accept', content={'confirmer': True, 'confirmation': 'CONFIRMER'})
+            token = await self.prepare(client, 'reboot')
+            self.assertFalse((await self.execute(client, token)).isError)
+            self.assertEqual(self.router.writes, [('NMC', 'reboot', {'reason': 'GUI_Reboot'})])
+
+    async def test_interactive_fallback_requires_terminal(self):
+        async with self.session(LIVEBOX_CONFIRMATION='interactive') as client:
+            token = await self.prepare(client, 'dhcp_release', mac=MAC)
+            self.assertTrue((await self.execute(client, token)).isError)
+            self.assertEqual(self.router.writes, [])
+            self.approve(token)
+            self.assertFalse((await self.execute(client, token)).isError)
+
+    async def test_chat_decision(self):
+        async with self.session(LIVEBOX_CONFIRMATION='chat') as client:
+            for decision in (False, True):
+                token = await self.prepare(client, 'dhcp_release', mac=MAC)
+                self.assertTrue((await self.execute(client, token)).isError)
+                args = {'request_id': token, 'confirmed': decision}
+                result = await client.call_tool('livebox_admin_execute', args)
+                self.assertEqual(result.isError, not decision)
+                self.assertTrue((await client.call_tool('livebox_admin_execute', args)).isError)
+            self.assertEqual(self.router.writes, [(POOL, 'deleteStaticLease', {'MACAddress': MAC})])
+
+    async def test_all_in_still_requires_valid_one_time_request(self):
+        async with self.session(LIVEBOX_CONFIRMATION='all-in') as client:
+            token = await self.prepare(client, 'guest_wifi', enabled=False)
+            self.assertEqual(self.router.writes, [])
+            self.assertFalse((await self.execute(client, token)).isError)
+            self.assertTrue((await self.execute(client, token)).isError)
+            self.assertEqual(len(self.router.writes), 1)
+            self.router.signatures.clear()
+            token = await self.prepare(client, 'reboot')
+            self.assertTrue((await self.execute(client, token)).isError)
+            self.assertEqual(len(self.router.writes), 1)
 
     async def test_inventory_preserves_unknown_and_disabled_guest(self):
         async with self.session() as client:

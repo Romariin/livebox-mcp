@@ -41,14 +41,15 @@ class Router(BaseHTTPRequestHandler):
 
 class StdioCase(unittest.IsolatedAsyncioTestCase):
     @asynccontextmanager
-    async def connect(self, password, handler=Router, **env):
+    async def connect(self, password, handler=Router, *, elicitation_callback=None, **env):
         router = HTTPServer(('127.0.0.1', 0), handler)
         threading.Thread(target=router.serve_forever, args=(0.02,), daemon=True).start()
         self.addCleanup(router.server_close)
         self.addCleanup(router.shutdown)
         params = StdioServerParameters(command=sys.executable, args=['-m', 'livebox_mcp'], env={
             'LIVEBOX_URL': f'http://127.0.0.1:{router.server_port}/', 'LIVEBOX_PASSWORD': password, **env})
-        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        async with stdio_client(params) as streams, ClientSession(
+                *streams, elicitation_callback=elicitation_callback) as client:
             await client.initialize()
             yield client
 

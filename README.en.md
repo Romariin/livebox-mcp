@@ -129,7 +129,14 @@ The server talks to the box through [liveboxapi](https://github.com/antnardo/liv
 
 Keep the default read-only mode if the agent has shell or file access to the server account: it could approve its own requests. For an isolated, trusted server account, set `LIVEBOX_ADMIN=1` and restart the MCP client. The inventory includes MAC addresses and local IPv4 reservations. Tools can prepare guest Wi-Fi changes, DHCP reservations, device renaming, parental controls and a reboot (interrupts connectivity).
 
-On the server, as the same user, run `livebox-mcp confirm <request_id>` yourself in an interactive terminal. Check the target and action. Type `oui` to approve or `non` to refuse. Never delegate confirmation. `livebox_admin_execute` can use that approval once, within five minutes of preparation. Both processes must share the same private state directory. The Docker example is for read-only diagnostics. See the [French guide](README.md#administration-facultative-expérimentale) for details.
+With `LIVEBOX_ADMIN=1`, set `LIVEBOX_CONFIRMATION` on the server at startup (in the launcher's `env -i` for SSH). All modes require a prepared, single-use request, expire after five minutes and check firmware compatibility. Follow the returned `confirmation` and `next_step` fields.
+
+- `terminal` (default): on the server, as the same user, run `livebox-mcp confirm <request_id>` yourself in an interactive terminal. Check the target and action. Type `oui` to approve or `non` to refuse. Never delegate confirmation. Both processes must share the same private state directory.
+- `interactive`: `livebox_admin_execute` requests an MCP form. Reboot and Internet blocking require checking the box and entering `CONFIRMER`. Clients without form support fall back to terminal during preparation, never after refusal. Only use with clients that actually show the prompt to a human.
+- `chat`: the client asks in chat, requests a second confirmation for reboot or blocking, then passes `confirmed: true` or `false` with the request ID. **The server trusts this decision; the agent can approve its own requests.**
+- `all-in`: **no server-side approval**, even for reboot. Any connected client may execute any supported action.
+
+The Docker example is read-only. See the [French guide](README.md#administration-facultative-expérimentale) for details.
 
 ## Development
 
