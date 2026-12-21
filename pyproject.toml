@@ -2,15 +2,33 @@
 name = "livebox-mcp"
 version = "0.1.0"
 description = "Local read-only MCP tools for Orange Livebox routers"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["liveboxapi==0.1.1", "mcp>=1.20,<2"]
+keywords = ["mcp", "livebox", "orange", "router", "diagnostics"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: System :: Networking :: Monitoring",
+]
+
+[project.urls]
+Source = "https://github.com/Romariin/livebox-mcp"
+Issues = "https://github.com/Romariin/livebox-mcp/issues"
 
 [project.scripts]
 livebox-mcp = "livebox_mcp:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 include = ["livebox_mcp.py"]
+
+[tool.hatch.build.targets.sdist]
+include = ["livebox_mcp.py", "test_server.py", "README.md", "README.en.md", "LICENSE", "uv.lock"]

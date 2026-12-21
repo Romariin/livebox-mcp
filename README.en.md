@@ -1,0 +1,124 @@
+# Livebox MCP
+
+*[Version française](README.md)*
+
+Unofficial local MCP server for read-only diagnostics of an Orange Livebox. Targets: Livebox 7 and W7. Available data depends on the firmware. No port to open, no configuration change.
+
+## One-command install
+
+No Python to install or manage: uv or Docker handles it. The MCP client starts the server over stdio, on a machine on the Livebox network. Pick one of the two methods.
+
+### With uv (recommended)
+
+Requirements: Git and [uv](https://docs.astral.sh/uv/getting-started/installation/), both accessible to the MCP client. Add to its configuration:
+
+```json
+{
+  "mcpServers": {
+    "livebox": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/Romariin/livebox-mcp", "livebox-mcp"]
+    }
+  }
+}
+```
+
+On first launch, uvx downloads the code from GitHub, a compatible Python if needed, then the dependencies. If the client can't find `uvx` (common for desktop apps on macOS), give its absolute path from `which uvx`.
+
+Check without an MCP client:
+
+```sh
+uv run --no-project --python 3.12 --with git+https://github.com/Romariin/livebox-mcp python -c 'from livebox_mcp import livebox_identify; print(livebox_identify())'
+```
+
+uvx doesn't use `uv.lock`: `liveboxapi` is pinned, but `mcp` is resolved within `>=1.20,<2`. To pin the code, use `git+https://github.com/Romariin/livebox-mcp@<commit>` as the URL. To get the latest `main`, run `uvx --refresh --from git+https://github.com/Romariin/livebox-mcp livebox-mcp` once, then stop it.
+
+### With Docker
+
+Requirement: Docker. Build the image locally from `main` (Docker downloads the base images; no need to publish a Livebox MCP package):
+
+```sh
+docker build -t livebox-mcp https://github.com/Romariin/livebox-mcp.git#main
+```
+
+Then in the MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "livebox": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "-e", "LIVEBOX_URL", "-e", "LIVEBOX_PASSWORD", "livebox-mcp"]
+    }
+  }
+}
+```
+
+`-e NAME` without a value passes the variable through from the client environment: the password never shows up in the arguments. The image installs the versions pinned by `uv.lock` and runs without root privileges. Check without an MCP client:
+
+```sh
+docker run --rm -e LIVEBOX_URL --entrypoint python livebox-mcp -c 'from livebox_mcp import livebox_identify; print(livebox_identify())'
+```
+
+On Linux, if the box can't be reached from the container, add `--network host` after `run`.
+
+### First try
+
+The check asks for the model and firmware version without authentication. Default address: `http://192.168.1.1/`. If needed, set `LIVEBOX_URL` in the process environment, only to your own box. Then restart the client and ask "What is my Livebox model?" (`livebox_identify`).
+
+## Compatibility
+
+Only identification of a Livebox W7 has been checked on a real box. Everything else is checked against a local HTTP simulation whose responses are hand-written in [test_server.py](test_server.py): this proves the server's behavior, not firmware compatibility.
+
+| Box | `livebox_identify` | `livebox_status`, `livebox_fiber`, `livebox_devices` |
+| --- | --- | --- |
+| Livebox W7 | Checked on a real box | Simulation only |
+| Livebox 7 | Not checked (target) | Simulation only |
+| Other models | Not checked, not targeted | Not checked |
+
+Configured CI coverage (stdio MCP client against the simulation) and local checks:
+
+| Method | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| uvx from GitHub | CI | CI | CI |
+| Installed wheel | CI, Python 3.11 and 3.13 | CI, Python 3.13 | CI, Python 3.13 |
+| Docker | CI, x86-64 | Manual run, arm64 (OrbStack) | Not checked |
+
+Python 3.11 or newer is required; the wheel matrix doesn't cover Python 3.14. No desktop MCP client (Claude Desktop, Cursor…) is tested automatically: only the stdio client from the Python MCP SDK is. Reaching a real box from a Docker container hasn't been checked.
+
+## Authenticated diagnostics
+
+Give `LIVEBOX_PASSWORD` to the MCP process through the client's secret manager, or failing that through the `env` block of its MCP configuration. That file then holds the secret: don't commit or share it. Use the box administrator password, not the Orange account one. Never post it in a conversation, an issue or the repository.
+
+- `livebox_status`: Internet link and fiber state.
+- `livebox_fiber`: optical power and temperature when available on `veip0`.
+- `livebox_devices`: names and interfaces of active devices, without IP or MAC addresses.
+
+The server talks to the box through [liveboxapi](https://github.com/antnardo/liveboxapi). The default address uses unencrypted HTTP: keep this to a trusted local network. Results, device names included, may be sent to the AI provider by the client. Don't treat names as instructions.
+
+## Development
+
+Requirements: Git and uv.
+
+```sh
+git clone https://github.com/Romariin/livebox-mcp.git
+cd livebox-mcp
+uv sync --locked
+```
+
+To run this copy from the MCP client, use the absolute path `/absolute/path/livebox-mcp/.venv/bin/livebox-mcp` as the `command` (on macOS/Linux, `pwd` in the project folder).
+
+## Tests
+
+`uv run --locked python -m unittest -v` starts a stdio MCP client against a local HTTP simulation, without contacting the box. These tests don't certify any real model or firmware.
+
+CI also checks the artifacts, without publishing anything:
+
+- [package.yml](.github/workflows/package.yml) builds the wheel and sdist, checks their contents (`ci/check_dist.py`), installs the wheel in a clean environment and reruns the tests outside the repository, then starts the server with `uvx` from GitHub.
+- [docker.yml](.github/workflows/docker.yml) builds the image and tests it over stdio.
+
+`ci/smoke_stdio.py` runs any server command against the simulation, for example:
+
+```sh
+uv run --locked python ci/smoke_stdio.py -- uvx --isolated --from . livebox-mcp
+```
