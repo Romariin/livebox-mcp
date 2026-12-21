@@ -54,9 +54,9 @@ jobs:
             exe=".exe"
           fi
           mkdir "$RUNNER_TEMP/tests"
-          cp test_server.py test_diagnostics.py test_admin.py test_credentials.py "$RUNNER_TEMP/tests/"
+          cp test_*.py "$RUNNER_TEMP/tests/"
           cd "$RUNNER_TEMP/tests"
-          "$bin/python$exe" -X utf8 -m unittest -v test_server test_diagnostics test_admin test_credentials
+          "$bin/python$exe" -X utf8 -m unittest discover -v -p 'test_*.py'
           "$bin/python$exe" "$GITHUB_WORKSPACE/ci/smoke_stdio.py" -- "$bin/livebox-mcp$exe"
 
   uvx:

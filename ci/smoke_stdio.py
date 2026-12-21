@@ -16,7 +16,11 @@ from mcp.client.stdio import stdio_client
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 from test_server import Router  # noqa: E402
 
-TOOLS = {'livebox_identify', 'livebox_status', 'livebox_fiber', 'livebox_devices', 'livebox_wifi', 'livebox_dhcp'}
+TOOLS = {
+    'livebox_identify', 'livebox_status', 'livebox_fiber', 'livebox_devices', 'livebox_wifi', 'livebox_dhcp',
+    'livebox_system', 'livebox_backup', 'livebox_services', 'livebox_traffic', 'livebox_ipv6',
+    'livebox_device_summary', 'livebox_firewall', 'livebox_exposure', 'livebox_forwardings',
+}
 EXPECTED = {
     'livebox_identify': {'model': 'W7', 'firmware': 'test'},
     'livebox_devices': {'devices': [{'name': 'NAS', 'interface': 'eth0'}]},

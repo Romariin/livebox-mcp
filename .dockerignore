@@ -5,5 +5,8 @@
 !livebox_admin.py
 !livebox_credentials.py
 !livebox_transport.py
+!livebox_system.py
+!livebox_network.py
+!livebox_firewall.py
 !README.md
 !LICENSE

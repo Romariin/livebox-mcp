@@ -89,7 +89,7 @@ La vérification demande le modèle et la version du firmware sans authentificat
 
 ## Compatibilité
 
-Les six diagnostics ont été vérifiés sur une Livebox W7 française (firmware `SGW7-fr-G03.R11.C01_08`). Les écritures restent expérimentales : tests sur simulateur uniquement. La présence d’une méthode sur la box ne garantit pas que son exécution réussira.
+Les 15 diagnostics ont été vérifiés sur une Livebox W7 française (firmware `SGW7-fr-G03.R11.C01_08`). Les écritures restent expérimentales : tests sur simulateur uniquement. La présence d’une méthode sur la box ne garantit pas que son exécution réussira.
 
 | Box | Diagnostics | Administration en écriture |
 | --- | --- | --- |
@@ -119,7 +119,17 @@ Fournir `LIVEBOX_PASSWORD` au processus MCP via le gestionnaire de secrets du cl
 - `livebox_wifi` : état global, WPS, réseau invité, radios (bande, canal, largeur, normes) et réseaux (bande, sécurité, WPA3, WPS, diffusion), sans SSID, clé ni adresse MAC.
 - `livebox_dhcp` : état du serveur DHCP principal, durée de bail, taille du pool, baux actifs, réservés ou dynamiques, taux d’occupation et réservations sur adresses MAC aléatoires. Uniquement des compteurs, sans adresse IP, MAC ni nom.
 
-Les six outils de diagnostic restent en lecture seule, même si l’administration facultative est activée.
+- `livebox_system` : modèle, firmware et durée de fonctionnement en secondes.
+- `livebox_backup` : état et date de la sauvegarde opérateur, sans la déclencher.
+- `livebox_services` : état IPTV et téléphonie, sans numéros ni journal d’appels.
+- `livebox_traffic` : compteurs cumulés du WAN (octets, paquets et erreurs), pas une mesure de débit.
+- `livebox_ipv6` : configuration IPv6 et présence d’une adresse et d’un préfixe délégué, sans les afficher.
+- `livebox_device_summary` : appareils connus par activité et interface, sans noms ni adresses.
+- `livebox_firewall` : niveaux IPv4 et IPv6, réponse au ping configurée, sans envoyer de ping.
+- `livebox_exposure` : activation d’UPnP, de la DMZ et de l’administration à distance.
+- `livebox_forwardings` : nombres de redirections NAT et d’ouvertures IPv6 par état, sans ports ni destinations.
+
+Les 15 outils de diagnostic restent en lecture seule, même si l’administration facultative est activée. Les réglages du pare-feu ne prouvent pas qu’un service est joignable depuis Internet. Aucun test actif n’est lancé.
 
 Sur certains firmwares W7, `status` indique l’état observé (`Up` ou `Down`) mais `enabled` reste `null` si le réglage n’est pas communiqué. Une radio configurée peut être momentanément hors service : ne pas déduire le réglage de son état.
 
