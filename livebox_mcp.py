@@ -83,6 +83,10 @@ def _mapping(value):
     return value
 
 
+def _guest_enabled(box: Livebox) -> bool | None:
+    return flag(_mapping(box.call("NMC.Guest", "get")).get("Enable"))
+
+
 def _pool(box):
     pool = _mapping(box.dhcp.pool_config())
     return _mapping(pool.get("default", pool))
@@ -174,7 +178,7 @@ def livebox_wifi() -> dict[str, Any]:
     unavailable: dict[str, str] = {}
     with connection() as box:
         state = partial(unavailable, "state", lambda: _mapping(box.wifi.status()), True)
-        guest = partial(unavailable, "guest", lambda: flag(box.call("NMC.Guest", "get").get("Enable")))
+        guest = partial(unavailable, "guest", lambda: _guest_enabled(box))
         radios = partial(unavailable, "radios", box.wifi.radios, True)
         networks = partial(unavailable, "networks", lambda: _networks(box), True)
     if len(unavailable) == 4:
@@ -243,6 +247,14 @@ def livebox_dhcp() -> dict[str, Any]:
 
 
 def main():
+    import sys
+
+    import livebox_admin
+
+    if sys.argv[1:2] == ["confirm"]:
+        raise SystemExit(livebox_admin.confirm(sys.argv[2:]))
+    if livebox_admin.enabled():
+        livebox_admin.register(server, url, _guest_enabled)
     server.run(transport="stdio")
 
 

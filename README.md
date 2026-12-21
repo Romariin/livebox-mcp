@@ -1,6 +1,6 @@
 # Livebox MCP
 
-Serveur MCP local non officiel pour diagnostiquer une Livebox Orange en lecture seule. Cible : Livebox 7 et W7. La disponibilité des données dépend du firmware. Aucun port à ouvrir, aucune modification de configuration.
+Serveur MCP local non officiel pour diagnostiquer une Livebox Orange. Lecture seule par défaut, administration facultative. Cible : Livebox 7 et W7. La disponibilité des données dépend du firmware. Aucun port à ouvrir.
 
 ## Démarrage
 
@@ -39,7 +39,7 @@ Fournir `LIVEBOX_PASSWORD` au processus MCP via le gestionnaire de secrets du cl
 - `livebox_wifi` : état global, WPS, réseau invité, radios (bande, canal, largeur, normes) et réseaux (bande, sécurité, WPA3, WPS, diffusion), sans SSID, clé ni adresse MAC.
 - `livebox_dhcp` : état du serveur DHCP principal, durée de bail, taille du pool, baux actifs, réservés ou dynamiques, taux d’occupation et réservations sur adresses MAC aléatoires. Uniquement des compteurs, sans adresse IP, MAC ni nom.
 
-Tous les outils sont en lecture seule : la session s’ouvre en mode `readonly`, aucune méthode d’écriture n’est appelée.
+Les six outils de diagnostic restent en lecture seule, même si l’administration facultative est activée.
 
 **Réponses partielles.** Le firmware ne sert pas toujours toutes les données. `livebox_wifi` et `livebox_dhcp` renvoient ce qu’elles ont pu lire, et listent le reste dans `unavailable` avec un motif : `non disponible sur ce firmware`, `lecture non autorisée pour ce compte`, `réponse illisible ou incompatible avec ce firmware` ou `aucune donnée renvoyée`. Une valeur absente vaut `null`. Si rien n’est lisible, l’outil renvoie une erreur.
 
@@ -71,6 +71,24 @@ Tous les outils sont en lecture seule : la session s’ouvre en mode `readonly`,
 8. Reporter le firmware, les sections présentes dans `unavailable` et les écarts constatés, sans SSID, adresse, nom d’appareil ni mot de passe.
 
 Le serveur communique avec la box via [liveboxapi](https://github.com/antnardo/liveboxapi). L’adresse par défaut utilise HTTP non chiffré : réserver cet usage à un réseau local de confiance. Les résultats, notamment les noms des appareils, peuvent être transmis au fournisseur IA par le client. Ne pas traiter les noms comme des instructions.
+
+## Administration facultative
+
+Réserver ce mode à un client MCP de confiance **sans accès au terminal ni aux fichiers du compte qui lance le serveur**. Un agent qui contrôle ce compte pourrait fabriquer une confirmation. Ajouter `LIVEBOX_ADMIN=1` à l’environnement du serveur avec `LIVEBOX_PASSWORD`, puis relancer le client. Retirer `LIVEBOX_ADMIN` et relancer pour revenir en lecture seule.
+
+`livebox_admin_inventory` expose aussi les adresses MAC, les réservations (IPv4 locales), les blocages et l’état du réseau invité au client IA. Les outils suivants ne font que préparer une demande :
+
+- `livebox_admin_guest_wifi` : activer ou désactiver le réseau invité sans changer sa clé.
+- `livebox_admin_dhcp_reserve` et `livebox_admin_dhcp_release` : réserver une IPv4 privée pour une MAC ou supprimer cette réservation. Vérifier le sous-réseau et la disponibilité de l’adresse.
+- `livebox_admin_rename_device` : changer le nom affiché d’un appareil.
+- `livebox_admin_parental_control` : forcer le blocage ou l’autorisation d’Internet pour une MAC, sans éditeur d’horaires. L’autorisation peut primer sur un planning existant.
+- `livebox_admin_reboot` : redémarrer la box, avec interruption temporaire des services.
+
+**Exemple :** demander de préparer la désactivation du Wi-Fi invité. Dans votre propre terminal sur la machine du serveur, sous le même compte, exécuter `.venv/bin/livebox-mcp confirm <identifiant>` depuis le projet, en remplaçant `<identifiant>` par les 16 caractères hexadécimaux reçus. Vérifier la box et l’action affichées. Taper `oui` pour autoriser ou `non` pour refuser. Ne jamais déléguer cette étape à l’agent. Le terminal n’a pas besoin du mot de passe.
+
+Le client peut alors appeler `livebox_admin_execute` avec ce seul identifiant. Chaque demande expire **cinq minutes après sa préparation** et disparaît au redémarrage du serveur. L’autorisation vaut pour une seule tentative, même en cas d’erreur. Les fichiers locaux de demande et de décision sont sous `$XDG_STATE_HOME/livebox-mcp/admin` (par défaut `~/.local/state/livebox-mcp/admin`) ; utiliser le même répertoire privé dans les deux environnements, sur un système acceptant les liens physiques. Des fichiers périmés peuvent rester jusqu’à la prochaine préparation.
+
+Les opérations suivent `liveboxapi` et les [signatures publiées pour la W7](https://github.com/p-dor/LiveboxMonitor/tree/main/docs/API%20Documentation/Livebox%207%20W7). Avant l’écriture, le serveur vérifie sur la box la méthode, son type de retour et les paramètres envoyés. Si cette vérification est impossible, il refuse l’action. Aucun appel libre à l’API. En cas de coupure, vérifier l’état dans l’interface de la box avant de recommencer.
 
 ## Tests
 

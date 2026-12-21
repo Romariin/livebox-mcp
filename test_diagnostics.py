@@ -16,7 +16,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 PASSWORD = secrets.token_hex(16)
-SECRETS = (PASSWORD, 'SECRET-SSID', 'SECRET-KEY', 'SECRET-BODY', 'A4:3E:51', 'DA:11:22', '192.168.1.')
+PRIVATE_FIELDS = ('SECRET-SSID', 'SECRET-KEY', 'SECRET-BODY', 'A4:3E:51', 'DA:11:22', '192.168.1.')
 NOT_FOUND = {'errors': [{'error': 196618, 'description': 'Object or parameter not found', 'info': 'SECRET-BODY'}]}
 DENIED = {'errors': [{'error': 13, 'description': 'Permission denied', 'info': 'SECRET-BODY'}]}
 
@@ -115,7 +115,8 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
 
     def assertPrivate(self, result):
         dumped = str(result)
-        for secret in SECRETS:
+        self.assertNotIn(PASSWORD, dumped)
+        for secret in PRIVATE_FIELDS:
             self.assertNotIn(secret, dumped)
 
     async def call(self, tool, **options):
