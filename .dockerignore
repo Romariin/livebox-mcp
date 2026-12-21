@@ -1,0 +1,7 @@
+*
+!pyproject.toml
+!uv.lock
+!livebox_mcp.py
+!livebox_admin.py
+!README.md
+!LICENSE

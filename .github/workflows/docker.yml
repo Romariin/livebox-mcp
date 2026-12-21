@@ -1,0 +1,18 @@
+name: Image Docker
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  docker:
+    name: Construire et tester l’image en stdio
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: docker build -t livebox-mcp:ci .
+      - name: Utilisateur non root
+        run: test "$(docker run --rm --entrypoint id livebox-mcp:ci -u)" != 0
+      - name: Module installé depuis la wheel
+        run: docker run --rm --entrypoint python livebox-mcp:ci -c "import livebox_mcp; assert '/site-packages/' in livebox_mcp.__file__, livebox_mcp.__file__"
+      - name: Client MCP stdio contre la simulation locale
+        run: uv run --locked python ci/smoke_stdio.py -- docker run -i --rm --network host -e LIVEBOX_URL -e LIVEBOX_PASSWORD livebox-mcp:ci

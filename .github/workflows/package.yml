@@ -1,0 +1,77 @@
+name: Paquet et uvx
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Construire et inspecter la wheel et le sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv lock --check
+      - run: uv build
+      - run: python3 ci/check_dist.py dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  wheel:
+    name: Wheel installée (${{ matrix.os }}, Python ${{ matrix.python }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: '3.11'}
+          - {os: ubuntu-latest, python: '3.13'}
+          - {os: macos-latest, python: '3.13'}
+          - {os: windows-latest, python: '3.13'}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Installer la wheel dans un environnement vierge
+        run: |
+          uv venv --python "${{ matrix.python }}" "$RUNNER_TEMP/venv"
+          uv pip install --python "$RUNNER_TEMP/venv" dist/*.whl
+      - name: Tests d’intégration contre le module installé, hors du dépôt
+        run: |
+          bin="$RUNNER_TEMP/venv/bin"
+          exe=""
+          if [ "$RUNNER_OS" = Windows ]; then
+            bin="$RUNNER_TEMP/venv/Scripts"
+            exe=".exe"
+          fi
+          mkdir "$RUNNER_TEMP/tests"
+          cp test_server.py test_diagnostics.py test_admin.py "$RUNNER_TEMP/tests/"
+          cd "$RUNNER_TEMP/tests"
+          "$bin/python$exe" -X utf8 -m unittest -v test_server test_diagnostics test_admin
+          "$bin/python$exe" "$GITHUB_WORKSPACE/ci/smoke_stdio.py" -- "$bin/livebox-mcp$exe"
+
+  uvx:
+    name: uvx depuis GitHub (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      SOURCE: git+${{ github.server_url }}/${{ github.repository }}@${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --locked python ci/smoke_stdio.py -- uvx --isolated --from "$SOURCE" livebox-mcp
